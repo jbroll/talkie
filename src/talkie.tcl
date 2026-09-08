@@ -20,7 +20,7 @@ proc check_single_instance {} {
     }
 
     # No existing instance - become the server
-    socket -server handle_instance_request $port
+    socket -server handle_instance_request -myaddr localhost $port
 }
 
 proc handle_instance_request {sock addr port} {
