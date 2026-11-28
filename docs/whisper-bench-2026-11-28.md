@@ -103,17 +103,29 @@ decoded three times. Timed section: `sherpa::final-result`.
 
 | Model | onnx files (int8?) | trial decode ms (3x) | median | RTF (=median/7000) | notes |
 |---|---|---|---|---|---|
-| `sherpa-onnx-moonshine-tiny-en-int8` (baseline) | preprocess fp32; encode/decoders int8 | 164, 145, 142 | 145 | 0.021 | fastest; transcript "The Quit Brown Fox, J.R." |
-| `sherpa-onnx-whisper-tiny.en` (baseline) | encoder+decoder, int8 | 331, 329, 337 | 331 | 0.047 | stable; "The Quit Brown Fox, jump." |
-| `sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8` (baseline) | encoder+decoder+joiner, int8 | 477, 432, 378 | 432 | 0.062 | matches `MODELS.md` ~0.6 s figure; best transcript |
+| `sherpa-onnx-moonshine-tiny-en-int8` (baseline) | preprocess fp32; encode/decoders int8 | 164, 145, 142 | 145 | 0.021 | fastest |
+| `sherpa-onnx-whisper-tiny.en` (baseline) | encoder+decoder, int8 | 331, 329, 337 | 331 | 0.047 | stable |
+| `sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8` (baseline) | encoder+decoder+joiner, int8 | 477, 432, 378 | 432 | 0.062 | matches `MODELS.md` ~0.6 s figure |
 | `sherpa-onnx-whisper-small.en` | encoder+decoder, int8 | 1474, 1431, 1397 | 1431 | 0.204 | stable |
 | `sherpa-onnx-whisper-distil-large-v3` | encoder+decoder, int8 | 2026, 2034, 2060 | 2034 | 0.291 | very stable ~2.0 s |
 | `sherpa-onnx-whisper-turbo` | encoder+decoder, int8 | 3734, 2318, 2325 | 2325 | 0.332 | first trial 3734 ms is lazy-init/alloc overhead; later trials ~2.3 s |
 
-Transcripts from the 7 s clip were consistent across models, for example
-`small.en`: "Hi there! This is a sample voice recording created for speech
-synthesis testing. The quit Brown Fox jump..." (the clip cuts mid-sentence,
-hence the trailing fragment).
+Full transcripts from the same 7 s clip (verbatim output, not truncated
+for display):
+
+| Model | Transcript |
+|---|---|
+| `sherpa-onnx-moonshine-tiny-en-int8` | Hi there, this is a sample voice recording created for speech synthesis testing. The Quit Brown Fox, J.R. |
+| `sherpa-onnx-whisper-tiny.en` | Hi there. This is a sample voice recording created for speech synthesis testing. The Quit Brown Fox, jump. |
+| `sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8` | Hi there, this is a sample voice recording created for speech synthesis testing. The quick brown fox jumps. |
+| `sherpa-onnx-whisper-small.en` | Hi there! This is a sample voice recording created for speech synthesis testing. The quit Brown Fox jump... |
+| `sherpa-onnx-whisper-distil-large-v3` | Hi there, this is a sample voice recording created for speech synthesis testing. The Quit Brown Fox Jump |
+| `sherpa-onnx-whisper-turbo` | Hi there, this is a sample voice recording created for speech synthesis testing. The quit brown fox jump |
+
+All six agree on the opening sentence and diverge only at the cut-off,
+where the clip ends mid-phrase: most stop at "jump", parakeet completes
+"jumps", and moonshine emits "J.R.". The differences are in how each model
+handles the truncated tail, not evidence of a wrong tokens file.
 
 The harness used for the measured rows:
 
@@ -161,12 +173,21 @@ The six model dirs listed above must exist under `models/sherpa-onnx/`
 
 ### 1. Pin the fixed config
 
-The config file is `$XDG_CONFIG_HOME/talkie.conf` when `XDG_CONFIG_HOME` is
-set, otherwise `~/.talkie.conf`. This writes the five fixed values and
-leaves every other key alone:
+The config path rule mirrors `config_file` in `src/config.tcl`: use
+`$XDG_CONFIG_HOME/talkie.conf` only when `XDG_CONFIG_HOME` is set and
+non-empty, otherwise `$HOME/.talkie.conf`. With `XDG_CONFIG_HOME` unset,
+the common mistake `"${XDG_CONFIG_HOME:-$HOME}/talkie.conf"` resolves to
+`$HOME/talkie.conf`, which the app never reads, so every run would silently
+use the previous model.
+
+This writes the five fixed values, backs up the original file, and leaves
+every other key alone:
 
 ```bash
-CONF="${XDG_CONFIG_HOME:-$HOME}/talkie.conf"
+CONF="${XDG_CONFIG_HOME:+$XDG_CONFIG_HOME/talkie.conf}"
+[ -n "$CONF" ] || CONF="$HOME/.talkie.conf"
+echo "config: $CONF"
+if [ -f "$CONF" ] && [ ! -f "$CONF.bak" ]; then cp "$CONF" "$CONF.bak"; fi
 test -f "$CONF" || echo '{}' > "$CONF"
 jq '. + {speech_engine:"sherpa-onnx", sherpa_num_threads:4,
          silence_seconds:0.3, partial_stable_seconds:0.6,
@@ -174,6 +195,9 @@ jq '. + {speech_engine:"sherpa-onnx", sherpa_num_threads:4,
   && mv "$CONF.tmp" "$CONF"
 jq '{speech_engine,sherpa_num_threads,silence_seconds,partial_stable_seconds,lookback_seconds,vad_engine}' "$CONF"
 ```
+
+The backup is restored at the end of the run (step 3), so the real user
+config is not left mutated.
 
 Expected output of the last command:
 
@@ -219,8 +243,15 @@ then quit Talkie (Ctrl-Q or the window close button) so the log is
 complete.
 
 ```bash
-CONF="${XDG_CONFIG_HOME:-$HOME}/talkie.conf"
-export LD_LIBRARY_PATH="$HOME/.local/lib:$LD_LIBRARY_PATH"
+CONF="${XDG_CONFIG_HOME:+$XDG_CONFIG_HOME/talkie.conf}"
+[ -n "$CONF" ] || CONF="$HOME/.talkie.conf"
+
+# Mirror src/talkie.sh lines 6-10 so the app gets the same environment:
+# user binaries on PATH, OpenVINO/NPU/sherpa libs, and the BLAS thread cap.
+export PATH="$HOME/bin:$HOME/.local/bin:$PATH"
+export LD_LIBRARY_PATH="$HOME/pkg/openvino-src/bin/intel64/Release:$HOME/pkg/linux-npu-driver/build/lib:$HOME/.local/lib:$LD_LIBRARY_PATH"
+export OPENBLAS_NUM_THREADS=4
+
 for MODEL in sherpa-onnx-whisper-small.en sherpa-onnx-whisper-turbo \
              sherpa-onnx-whisper-distil-large-v3 sherpa-onnx-whisper-tiny.en \
              sherpa-onnx-moonshine-tiny-en-int8 \
@@ -233,12 +264,21 @@ for MODEL in sherpa-onnx-whisper-small.en sherpa-onnx-whisper-turbo \
     grep -c 'SEGMENT-END: calling final-result' "/tmp/talkie-bench-$MODEL.log"
     grep 'VOSK-MS:' "/tmp/talkie-bench-$MODEL.log"
 done
+
+# Restore the user's config (or remove the generated one if none existed).
+if [ -f "$CONF.bak" ]; then mv "$CONF.bak" "$CONF"; else rm -f "$CONF"; fi
 ```
 
 Notes:
 
 - `taskset -c 0-11` matches what `src/talkie.sh` does on this hybrid CPU.
   Drop it if your P-core set differs.
+- The wrapper is started with `tclsh` because `src/talkie.sh` execs
+  `./talkie.tcl` directly and cannot inject it. The exports above are the
+  same lines `talkie.sh` sets: PATH, LD_LIBRARY_PATH (OpenVINO, NPU driver,
+  sherpa), and `OPENBLAS_NUM_THREADS=4`.
+- The script restores `$CONF` from `$CONF.bak` after the loop. If you
+  interrupt mid-run, run that restore line by hand.
 - The loop is interactive: it waits for you to speak and quit before
   moving to the next model. Do not background it.
 - If the app cannot find the sherpa binding, check that
@@ -277,5 +317,5 @@ they should describe the same clip.
   pre-existing local package gap (the app adds
   `$HOME/lib/tcl8/site-tcl` to `::tcl::tm::path`, the test files do not),
   not a test failure (`Failed 0`).
-- `grep -c 'whisper' docs/whisper-bench-2026-11-28.md` returns 31, so
+- `grep -c 'whisper' docs/whisper-bench-2026-11-28.md` returns 35, so
   all three whisper rows plus context are present.
