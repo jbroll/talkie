@@ -21,11 +21,11 @@ test whisperov-device-default "whisperov_device defaults to CPU" -body {
     set ::config(whisperov_device)
 } -result CPU
 
-set tkAvailable [expr {![catch {package require Tk}]}]
-if {$tkAvailable} {
-    if {[catch {source [file join $here .. ui-layout.tcl]}]} {
-        set tkAvailable 0
-    }
+if {[catch {package require Tk}]} {
+    set tkAvailable 0
+} else {
+    set tkAvailable 1
+    source [file join $here .. ui-layout.tcl]
 }
 testConstraint tk $tkAvailable
 
