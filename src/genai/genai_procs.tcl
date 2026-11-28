@@ -9,6 +9,8 @@ proc genai::detect_whisper_dir {dir} {
 proc genai::create_whisper {args} {
     array set o {-path "" -rate 16000 -device CPU -language en -task transcribe}
     array set o $args
+    # Generation wants the token form (<|en|>); accept the plain code too.
+    if {![string match "<|*|>" $o(-language)]} { set o(-language) "<|$o(-language)|>" }
     if {![genai::detect_whisper_dir $o(-path)]} {
         error "genai: not a whisper-ov model dir: $o(-path)"
     }

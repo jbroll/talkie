@@ -27,6 +27,7 @@ namespace eval genai {}
 critcl::ccode {
 #include <tcl.h>
 #include <openvino/genai/whisper_pipeline.hpp>
+#include <openvino/genai/automatic_speech_recognition/generation_config.hpp>
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -38,6 +39,8 @@ typedef struct {
     Tcl_Interp *interp;
     Tcl_Obj *cmdname;
     int rate;               /* input sample rate */
+    char language[16];
+    char task[16];
     float *buf; int buf_len; int buf_cap;
     int closed;
 } GenaiCtx;
@@ -99,7 +102,10 @@ static int GenaiRecObjCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *
         if (ctx->buf_len > 0) {
             try {
                 std::vector<float> audio(ctx->buf, ctx->buf + ctx->buf_len);
-                ov::genai::WhisperDecodedResults res = ctx->pipe->generate(audio);
+                ov::genai::WhisperDecodedResults res = ctx->pipe->generate(
+                    audio,
+                    ov::genai::language(std::string(ctx->language)),
+                    ov::genai::task(std::string(ctx->task)));
                 const char *text = (!res.texts.empty()) ? res.texts[0].c_str() : "";
                 Tcl_DictObjPut(interp, dict, Tcl_NewStringObj("text", -1),
                                Tcl_NewStringObj(text, -1));
@@ -152,11 +158,10 @@ static int GenaiCreateRecognizerCmd(ClientData cd, Tcl_Interp *interp, int objc,
         ctx = (GenaiCtx*)ckalloc(sizeof(GenaiCtx));
         memset(ctx, 0, sizeof(*ctx));
         ctx->interp = interp; ctx->rate = rate; ctx->closed = 0;
+        strncpy(ctx->language, language ? language : "en", sizeof(ctx->language) - 1);
+        strncpy(ctx->task, task ? task : "transcribe", sizeof(ctx->task) - 1);
         ctx->pipe = new ov::genai::WhisperPipeline(std::string(path), std::string(device));
-        ov::genai::WhisperGenerationConfig cfg;
-        cfg.language = std::string(language);
-        cfg.task = std::string(task);
-        ctx->pipe->set_generation_config(cfg);
+    
     } catch (const std::exception& e) {
         if (ctx) {
             if (ctx->pipe) { delete ctx->pipe; }
@@ -181,8 +186,6 @@ static int GenaiCreateRecognizerCmd(ClientData cd, Tcl_Interp *interp, int objc,
 critcl::cinit {
     Tcl_CreateObjCommand(interp, "genai::create_whisper_recognizer", GenaiCreateRecognizerCmd, NULL, NULL);
 } ""
-
-package provide genai 1.0
 
 # Runtime Tcl procs (bundled; plain procs in this build script would run at build time only).
 critcl::tsources genai_procs.tcl

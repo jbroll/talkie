@@ -7,17 +7,17 @@ Add a third in-process speech engine, `whisper-ov`, that transcribes utterances 
 ## Scope / Non-goals
 
 - In scope: one engine (`whisper-ov`), one model (the already-downloaded `whisper-large-v3-turbo-int8-ov`, moved to `models/whisper-ov/`), CPU device, English transcribe, `stt::` + registry + config + UI wiring, one integration test.
-- Non-goals: NPU enablement (blocked on firmware; follow-up), streaming partials (Whisper is batch; `process` buffers, `final-result` decodes), multilingual/task UI options, additional models (small.en etc. work unchanged later — same binding, new dir), Python at runtime (binding is critcl C, dlopens `libopenvino_genai`).
+- Non-goals: NPU enablement (blocked on firmware; follow-up), streaming partials (Whisper is batch; `process` buffers, `final-result` decodes), multilingual/task UI options, additional models (small.en etc. work unchanged later — same binding, new dir), Python at runtime (binding is critcl C++ linked to `libopenvino_genai`).
 
 ## Data model
 
 - Model dir `models/whisper-ov/<name>/` containing OpenVINO IR: `openvino_encoder_model.{xml,bin}`, `openvino_decoder_model.{xml,bin}`, `openvino_tokenizer.{xml,bin}`, `openvino_detokenizer.{xml,bin}`, `tokenizer.json`, `config.json`. Detected by `openvino_encoder_model.xml` presence (new `genai::detect_whisper_dir`).
 - Runtime handle: Tcl object command (critcl, same lifecycle pattern as `sherpa.tcl` offline ctx) holding `ov_genai_whisper_pipeline*` + growable float32 buffer (16 kHz mono, normalized to [-1,1]) + input sample rate + closed flag.
-- Config keys (new, `src/config.tcl` defaults + `config_model_change` trace like `sherpa_modelfile`): `whisperov_modelfile` (default `whisper-large-v3-turbo-int8-ov`), `whisperov_device` (default `CPU`), `whisperov_lib` (default empty = auto-resolve: glob `~/pkg/ov-genai-venv/lib/python*/site-packages/openvino_genai/libopenvino_genai.so.*`, first hit; explicit path overrides; `file normalize` for `~`). UI: append `whisper-ov` to `::speech_engines` (`src/ui-layout.tcl:39`).
+- Config keys (new, `src/config.tcl` defaults + `config_model_change` trace like `sherpa_modelfile`): `whisperov_modelfile` (default `whisper-large-v3-turbo-int8-ov`), `whisperov_device` (default `CPU`). No lib-path key: the binding links `libopenvino_genai` at build time with RPATH baked in. UI: append `whisper-ov` to `::speech_engines` (`src/ui-layout.tcl:39`).
 
 ## Behavior contract
 
-- `genai::create_whisper -path DIR -rate HZ -device DEV -lib PATH -language LANG -task TASK` → handle. Resolves `libopenvino_genai` (explicit `-lib` or auto-glob), `dlopen`s `libopenvino.so.2641` from `<genai_dir>/../openvino/libs/` first (`RTLD_NOW|RTLD_GLOBAL`), then the genai lib; `dlsym`s the 8 C functions (Appendix). Creates pipeline with `ov_genai_whisper_pipeline_create(dir, device, 0)` (third arg = property count, 0 = none), then builds a whisper generation config (`create` → `set_language("en")` → `set_task("transcribe")` → `pipeline_set_generation_config` → free config). Errors if dir lacks IR files, `dlopen`/`dlsym` fails (naming path+symbol), or pipeline creation fails.
+- `genai::create_whisper -path DIR -rate HZ -device DEV -language LANG -task TASK` → handle. Linked to `libopenvino_genai` at build time (RPATH baked in). Creates C++ `WhisperPipeline(dir, device)`, pins language (`<|en|>` token form, mapped from plain codes in Tcl) + task `transcribe` as per-`generate` properties (avoids the `WhisperGenerationConfig` struct layout skew between the pip wheel build and public headers). Errors if dir lacks IR files or pipeline creation fails (C++ exceptions converted to Tcl errors).
 - `handle process PCM_BYTES` → `{partial {} endpoint 0}` always. Appends int16 samples, resampling device-rate → 16 kHz float (linear, in C) into the buffer. Never blocks on inference. Buffer is utterance-bounded by VAD (typical ≤ 30 s; GenAI auto-chunks longer audio; measured CPU RTF 0.32, so no background thread — same tradeoff as sherpa offline models).
 - `handle process PCM_BYTES` → `{partial {} endpoint 0}` always. Appends int16 samples, resampling device-rate → 16 kHz float (linear, in C) into the buffer. Never blocks on inference.
 - `handle final-result` → `{text T}`. Calls `ov_genai_whisper_pipeline_generate` with NULL config over the buffered audio, returns `texts[0]`, clears buffer. Empty buffer → `{text {}}` without calling generate.
@@ -28,7 +28,7 @@ Add a third in-process speech engine, `whisper-ov`, that transcribes utterances 
 ## Failure contract
 
 - Missing model dir or IR files → `stt::create` throws; engine init already degrades to GUI warning (existing path, `engine.tcl` catch), no new handling.
-- `libopenvino_genai` not found / `dlsym` missing → `genai::create_whisper` throws naming the path and symbol; surfaces as engine-unavailable, never a crash.
+- `genai::create_whisper` throws naming the dir on missing IR files or pipeline failure (C++ exceptions converted); surfaces as engine-unavailable, never a crash.
 - `generate` returns non-OK → throw with status code; processing worker logs via its existing `catch` (`engine.tcl` `process_final`), utterance dropped, transcription continues.
 - Empty/short audio → `{text {}}`, forwarded as empty final (existing `SEGMENT-END: empty result` path).
 
@@ -38,7 +38,7 @@ Add a third in-process speech engine, `whisper-ov`, that transcribes utterances 
 - `src/engine.tcl` registry keys and `is_registered`/`get_property` lookups; `config(endpointing)` value `external` flows to `should_finalize` unchanged.
 - `src/config.tcl` defaults block style (`array set ::config [list ...]`), trace lines for hot-swap (`config_model_change`).
 - `src/ui-layout.tcl:39` `::speech_engines` list drives the Settings dropdown.
-- critcl `package require critcl 3.1`; C entry points resolved at runtime with `dlopen`/`dlsym` against `whisper_pipeline.h` / `whisper_generation_config.h` rev 2026.4 (signatures: create/generate/get_text_at two-call idiom/free listed in design notes; only these 8 functions are used).
+- critcl `package require critcl 3.1`, C++ (`-x c++ -std=c++17`), headers from `~/pkg/openvino.genai-2026.4`, link `-l:libopenvino_genai.so.2641 -l:libopenvino.so.2641` with `DT_RPATH` to the venv lib dirs (self-contained .so, verified with `ldd`).
 - GenAI consumes 16 kHz float mono in [-1,1]; resampling must happen before buffering (device rates are 44.1/48 kHz).
 - Test gate: `cd src/tests && tclsh all_tests.tcl`.
 
@@ -47,7 +47,9 @@ Add a third in-process speech engine, `whisper-ov`, that transcribes utterances 
 - `src/tests/genai_whisper_contract.test`: loads `genai` package, creates recognizer on `models/whisper-ov/whisper-large-v3-turbo-int8-ov` (skip if absent; model is `mv`ed there once from `~/pkg/models/whisper-large-v3-turbo-int8-ov`, `models/` is gitignored), feeds full `test_audio/voice-sample.wav` (26.3 s, 44100 Hz mono int16), asserts `process` returns empty partial + endpoint 0, `final-result` text contains `sample voice recording` (verified transcript from the CPU spike run), `reset` clears (second `final-result` is empty), unknown model dir → error.
 - Full suite green: `cd src/tests && tclsh all_tests.tcl` (new test included via `all_tests.tcl`).
 
-## Appendix: C API signatures (openvino.genai rev 2026.4, `src/c/include/openvino/genai/c/`)
+## Appendix: C API signatures (reference only — implementation uses the C++ API)
+
+The pip wheel omits the C API library, so the binding uses `ov::genai::WhisperPipeline` directly (`whisper_pipeline.hpp` + `automatic_speech_recognition/generation_config.hpp` for the `language`/`task` properties). Original C API notes retained below for reference.
 
 ```c
 ov_status_e ov_genai_whisper_pipeline_create(const char* models_path, const char* device,
