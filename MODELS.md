@@ -46,6 +46,22 @@ heavily on `sherpa_num_threads` (2→4 threads ≈ 3.6× faster).
 ## Install helpers
 - `tools/install-sherpa-onnx-lib.sh <url>` — the sherpa-onnx C shared library + headers (required for the engine).
 - `tools/install-parakeet-model.sh` — Parakeet TDT 0.6B into `models/sherpa-onnx/`.
+- `tools/install-whisper-bench-models.sh` — Whisper small.en / turbo / distil-large-v3 (sherpa-onnx layout) into `models/sherpa-onnx/`.
+
+## whisper-ov (OpenVINO GenAI, in-process)
+
+Select `whisper-ov` in Settings → Speech Engine. Model dir `models/whisper-ov/whisper-large-v3-turbo-int8-ov` (OpenVINO IR, from `OpenVINO/whisper-large-v3-turbo-int8-ov` on HF). Batch engine: buffers the utterance, decodes once at end-of-speech (~8.5 s per 26 s audio on CPU, RTF ~0.3).
+
+One-time environment setup (the critcl binding links the pip wheels):
+
+```bash
+python3 -m venv ~/pkg/ov-genai-venv
+~/pkg/ov-genai-venv/bin/pip install openvino==2026.4.1 openvino-genai==2026.4.1.0 openvino-tokenizers==2026.4.1.0
+# GenAI looks for the tokenizers extension beside its own lib:
+ln -s ../openvino_tokenizers/lib/libopenvino_tokenizers.so \
+  ~/pkg/ov-genai-venv/lib/python3*/site-packages/openvino_genai/libopenvino_tokenizers.so
+cd src/genai && make
+```
 
 ## Vosk
 - `models/vosk/vosk-model-en-us-0.22-lgraph` (streaming, in-process). Emits ALL-CAPS,
