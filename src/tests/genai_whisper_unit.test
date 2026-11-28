@@ -1,0 +1,44 @@
+# genai_whisper_unit.test - unit tests for the genai package (no model needed).
+# Error paths + dir detection only; decode is covered by genai_whisper_contract.test.
+
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+lappend auto_path [file join $here .. genai lib]
+
+package require genai
+
+test detect-missing "detect_whisper_dir 0 without encoder xml" -body {
+    genai::detect_whisper_dir /tmp/opencode/no-model-here
+} -result 0
+
+test detect-present "detect_whisper_dir 1 with encoder xml" -setup {
+    file mkdir /tmp/opencode/fake-whisper
+    close [open /tmp/opencode/fake-whisper/openvino_encoder_model.xml w]
+} -body {
+    genai::detect_whisper_dir /tmp/opencode/fake-whisper
+} -cleanup {
+    file delete -force /tmp/opencode/fake-whisper
+} -result 1
+
+test create-missing-model "create throws naming the dir" -body {
+    genai::create_whisper -path /tmp/opencode/no-model-here -rate 44100
+} -returnCodes error -match glob -result {*no-model-here*}
+
+test create-bad-lib "create throws naming the lib path" -setup {
+    file mkdir /tmp/opencode/fake-whisper2
+    close [open /tmp/opencode/fake-whisper2/openvino_encoder_model.xml w]
+    close [open /tmp/opencode/fake-whisper2/openvino_decoder_model.xml w]
+} -body {
+    genai::create_whisper -path /tmp/opencode/fake-whisper2 -rate 44100 -lib /tmp/opencode/no-lib.so
+} -cleanup {
+    file delete -force /tmp/opencode/fake-whisper2
+} -returnCodes error -match glob -result {*no-lib.so*}
+
+test resolve-lib-default "resolve_lib finds the venv lib" -body {
+    set p [genai::resolve_lib ""]
+    expr {[string match *.so* $p] && [file exists $p]}
+} -result 1
+
+cleanupTests
