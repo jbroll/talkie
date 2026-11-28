@@ -1,5 +1,10 @@
 # Silero VAD NPU matrix (2026-11-28)
 
+> Historical note (2026-11-29): the GEC models measured below were removed from
+> the tree on 2026-11-29. GEC never worked well and was unwired from the app, so
+> the GEC rows are kept only as historical measurements proving the OpenVINO NPU
+> compile path works.
+
 Measured on the development laptop to decide whether `vad_device = NPU` is
 usable for Silero VAD. The short answer is no: only one of the three bundled
 Silero ONNX files is readable by the OpenVINO ONNX frontend, and that variant

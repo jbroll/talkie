@@ -1,13 +1,11 @@
 # feedback.tcl - Unified feedback logging for STT correction learning
 #
-# Logs three event types to ~/.config/talkie/feedback.jsonl:
-#   gec    - GEC corrections (vosk output -> GEC output)
+# Logs two event types to ~/.config/talkie/feedback.jsonl:
 #   inject - Text injected via uinput
 #   submit - Final text user submitted (from Claude hook)
 #
 # Usage:
 #   ::feedback::init              - Initialize (call at startup)
-#   ::feedback::gec $in $out      - Log GEC correction
 #   ::feedback::inject $text      - Log uinput injection
 #   ::feedback::submit $text $sid - Log user submission (from hook)
 
@@ -69,11 +67,6 @@ proc ::feedback::_to_json {d} {
         }
     }
     return "\{[join $pairs ,]\}"
-}
-
-# Log GEC correction
-proc ::feedback::gec {input output} {
-    log gec input $input output $output
 }
 
 # Log text injection

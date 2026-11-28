@@ -5,14 +5,14 @@ proc ::tcl::mathfunc::clip {min val max} {
 namespace eval ::audio {
     # Note: Audio stream is now managed by engine worker thread (engine.tcl)
     # This module handles transcription state and device enumeration
-    # Final results go through GEC worker pipeline, partials displayed directly
+    # Final results arrive from the output worker; partials displayed directly
 
     # Display partial result from engine (real-time display during speech)
     proc display_partial {text} {
         partial_text $text
     }
 
-    # Display final result from GEC worker (UI notification callback)
+    # Display final result from output worker (UI notification callback)
     proc display_final {text conf vosk_ms gec_timing} {
         set ::confidence $conf
         after idle [list final_text $text $conf $vosk_ms $gec_timing]

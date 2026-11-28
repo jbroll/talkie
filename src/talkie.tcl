@@ -133,7 +133,7 @@ proc final_text {text confidence {vosk_ms 0} {gec_timing {}}} {
         incr ::final_text_count
     }
 
-    # Build timing string: V=vosk H=homophone P=punctcap (all in ms)
+    # Build timing string: V=vosk (all in ms)
     set timing_str ""
     if {$vosk_ms > 0 || [dict size $gec_timing] > 0} {
         set parts {}

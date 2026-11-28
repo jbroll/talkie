@@ -27,8 +27,8 @@ Talkie is a modular speech-to-text application for Linux. See [README.md](README
 
 > The GEC/homophone pipeline (grammar/punctuation/homophone correction via
 > OpenVINO) was removed — the experiments were not reliable. `src/gec/`,
-> `src/gec_worker.tcl` history, and `models/gec/` are retired; the punct/cap
-> and homophone stages no longer run. Engines emit their own text.
+> `src/gec_worker.tcl` history, and `models/gec/` were deleted on 2026-11-29;
+> the punct/cap and homophone stages no longer run. Engines emit their own text.
 
 ### Engine abstraction
 - Common contract in `src/stt.tcl` (`stt::` namespace): `create`, `process`→`{partial endpoint}`, `final`→`{text confidence}`, `reset`, `destroy`. All engines are in-process (critcl).
@@ -82,6 +82,6 @@ make build          # Build all critcl packages
 - Streaming Zipformer: `models/sherpa-onnx/sherpa-onnx-streaming-zipformer-en-2023-06-26/` (use `.int8.onnx` variants). Install the C lib with `tools/install-sherpa-onnx-lib.sh <url>`.
 
 ### GEC Models (retired)
-- `models/gec/` (`distilbert-punct-cap.onnx`, `electra-small-generator.onnx`) and `data/homophones.json` are no longer used — the GEC pipeline was removed. Files remain on disk but nothing loads them.
+- `models/gec/` (`distilbert-punct-cap.onnx`, `electra-small-generator.onnx`) was deleted on 2026-11-29; `data/homophones.json` remains but nothing reads it. The GEC pipeline is gone.
 
 See `tools/BUILD-CUSTOM-LGRAPH.md` for building custom language models.
