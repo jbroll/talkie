@@ -122,8 +122,9 @@ for display):
 | `sherpa-onnx-whisper-distil-large-v3` | Hi there, this is a sample voice recording created for speech synthesis testing. The Quit Brown Fox Jump |
 | `sherpa-onnx-whisper-turbo` | Hi there, this is a sample voice recording created for speech synthesis testing. The quit brown fox jump |
 
-All six agree on the opening sentence and diverge only at the cut-off,
-where the clip ends mid-phrase: most stop at "jump", parakeet completes
+All six agree on the opening sentence and differ in the second sentence,
+mainly in casing and in how the truncated tail is rendered where the clip
+ends mid-phrase: most stop at "jump", parakeet completes
 "jumps", and moonshine emits "J.R.". The differences are in how each model
 handles the truncated tail, not evidence of a wrong tokens file.
 
