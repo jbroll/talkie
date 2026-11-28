@@ -42,6 +42,9 @@ set ::speech_engines {vosk sherpa-onnx whisper-ov}
 set ::vad_engines {threshold silero}
 set ::vad_devices {CPU NPU}
 
+# Available whisper-ov devices
+set ::whisperov_devices {CPU NPU}
+
 # The global configuration array with the defaults
 #
 array set ::config {
@@ -158,6 +161,7 @@ proc build_config_spec {} {
         lappend config_spec @ "Model" x ? config(sherpa_modelfile) -listvariable sherpa_model_files &
     } elseif {$::config(speech_engine) eq "whisper-ov"} {
         lappend config_spec @ "Model" x ? config(whisperov_modelfile) -listvariable whisperov_model_files &
+        lappend config_spec @ "Device" x ? config(whisperov_device) -listvariable whisperov_devices &
     }
 
     lappend config_spec @ "" - &

@@ -104,6 +104,7 @@ proc config_trace {} {
     trace add variable ::config(vosk_modelfile) write config_model_change
     trace add variable ::config(sherpa_modelfile) write config_model_change
     trace add variable ::config(whisperov_modelfile) write config_model_change
+    trace add variable ::config(whisperov_device) write config_model_change
     trace add variable ::config(typing_delay_ms) write config_typing_delay_change
     trace add variable ::config(input_device) write config_input_device_change
     trace add variable ::config(confidence_threshold) write config_output_change

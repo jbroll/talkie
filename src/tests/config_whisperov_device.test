@@ -1,0 +1,43 @@
+#!/usr/bin/env tclsh
+# config_whisperov_device.test - whisper-ov Device option + hot-swap trace
+
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+lappend auto_path [file join $::env(HOME) .local lib tcllib2.0]
+::tcl::tm::path add [file join $::env(HOME) lib tcl8 site-tcl]
+package require jbr::unix
+package require json
+
+set ::env(XDG_CONFIG_HOME) [file join /tmp/opencode whisperov-device-test]
+file mkdir $::env(XDG_CONFIG_HOME)
+
+source [file join $here .. config.tcl]
+
+test whisperov-device-default "whisperov_device defaults to CPU" -body {
+    array unset ::config
+    config_load
+    set ::config(whisperov_device)
+} -result CPU
+
+set tkAvailable [expr {![catch {package require Tk}]}]
+if {$tkAvailable} {
+    if {[catch {source [file join $here .. ui-layout.tcl]}]} {
+        set tkAvailable 0
+    }
+}
+testConstraint tk $tkAvailable
+
+test whisperov-device-ui "build_config_spec shows Device for whisper-ov" -constraints tk -body {
+    set ::config(speech_engine) whisper-ov
+    set spec [build_config_spec]
+    list [expr {[string first whisperov_device $spec] >= 0}] $::whisperov_devices
+} -result {1 {CPU NPU}}
+
+test whisperov-device-trace "changing whisperov_device hot-swaps the engine" -body {
+    config_trace
+    expr {[lsearch -glob [trace info variable ::config(whisperov_device)] *config_model_change*] >= 0}
+} -result 1
+
+cleanupTests
