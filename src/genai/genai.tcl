@@ -135,6 +135,10 @@ static int GenaiRecObjCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *
 
 static int GenaiCreateRecognizerCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[]) {
     (void)cd;
+    /* CPU is the supported default. NPU construction can segfault inside the
+     * Intel NPU driver (L0::DiskCache::computeKey via zeGraphCreate2,
+     * 2026-11-28), so probe NPU out-of-process
+     * (tools/test-whisper-npu-isolated.sh); never load it in-process. */
     const char *path = NULL, *device = "CPU", *language = "en", *task = "transcribe";
     int rate = 16000;
     for (int i = 1; i < objc; i++) {
@@ -152,6 +156,7 @@ static int GenaiCreateRecognizerCmd(ClientData cd, Tcl_Interp *interp, int objc,
     }
     if (!path) { Tcl_AppendResult(interp, "missing -path", NULL); return TCL_ERROR; }
     if (rate <= 0) { Tcl_AppendResult(interp, "invalid -rate", NULL); return TCL_ERROR; }
+    if (!device || device[0] == '\0') device = "CPU";
 
     GenaiCtx *ctx = NULL;
     try {

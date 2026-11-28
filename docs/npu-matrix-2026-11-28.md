@@ -84,3 +84,60 @@ The test loads `silero_vad_ifless.onnx` on CPU, checks that read and init
 errors name the model and device, and (when NPU is available) checks the same
 for each bundled Silero model on NPU. NPU assertions are skipped when
 `ov::devices` does not contain `NPU`.
+
+## Whisper-ov (OpenVINO GenAI) NPU matrix
+
+Whisper-ov is the in-process GenAI binding in `src/genai` (venv OpenVINO
+2026.4.1). The model is `models/whisper-ov/whisper-large-v3-turbo-int8-ov`.
+Probes ran on the same host (NPU `8086:7d1d`, `intel_vpu` 1.0.0) with
+`LD_LIBRARY_PATH=$HOME/pkg/linux-npu-driver/build/lib`.
+
+| Device | Result | Detail |
+|---|---|---|
+| `CPU` | OK | `WhisperPipeline` creates and decodes; this stays the default |
+| `NPU` | SEGFAULT / clean FAIL | See below; not usable in-process |
+| `HETERO:NPU,CPU` | FAIL | `L0 pfnQueryNetworkCreate2 result: ZE_RESULT_ERROR_UNSUPPORTED_VERSION (0x78000002)` |
+| `GPU` | FAIL | `[GPU] Context was not initialized for 0 device` |
+
+The recorded NPU failure (2026-11-28) is a segmentation fault inside the
+Intel Level Zero driver while constructing the pipeline, before OpenVINO can
+return an error to Tcl:
+
+```
+strlen
+L0::DiskCache::computeKey
+...
+zeGraphCreate2
+...
+ov::genai::WhisperPipelineStatefulImpl::WhisperPipelineStatefulImpl
+```
+
+The crash is in the driver UMD's disk-cache key computation (empty/short key
+passed to `strlen`), reached through `zeGraphCreate2` during
+`WhisperPipelineStatefulImpl` construction. Tcl `catch` cannot intercept a
+SIGSEGV; the whole process dies.
+
+Re-running the probe for this document produced a clean
+`ZE_RESULT_ERROR_UNSUPPORTED_FEATURE (0x78000003)` from Level Zero instead of
+the segfault, so the failure mode is not stable across runs. Either way NPU is
+not a supported path: it either fails to compile or takes the process down.
+`HETERO:NPU,CPU` is not a workaround (unsupported version), and GPU is not
+initialized for device 0. Keep `whisperov_device = CPU`.
+
+### Isolation harness
+
+`tools/test-whisper-npu-isolated.sh` runs each device in a separate
+`tclsh` child, so a driver crash cannot kill the caller. It probes `CPU`,
+then `NPU`, `HETERO:NPU,CPU`, and `GPU` once each (about 5 s), prints one
+`<device>: rc=<n>` line per probe, and exits:
+
+- `0` — CPU works (NPU may fail cleanly)
+- `1` — CPU probe failed or the harness could not start
+- `2` — the NPU child died from a signal (driver crash)
+
+`src/tests/genai_npu_guard.test` covers the CPU path, the empty-device CPU
+fallback, and the out-of-process probe. Run it with:
+
+```bash
+cd src/tests && /home/john/bin/tclsh genai_npu_guard.test
+```

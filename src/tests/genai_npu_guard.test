@@ -1,0 +1,45 @@
+# genai_npu_guard.test - whisper-ov CPU guard + NPU crash isolation.
+# The NPU path can segfault inside the Intel NPU driver, so it is only
+# exercised in a child process by tools/test-whisper-npu-isolated.sh.
+
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+lappend auto_path [file join $here .. genai lib]
+
+package require genai
+
+set model_dir [file normalize [file join $here .. .. models whisper-ov whisper-large-v3-turbo-int8-ov]]
+set probe [file normalize [file join $here .. .. tools test-whisper-npu-isolated.sh]]
+
+testConstraint whisperReady [file isdirectory $model_dir]
+
+test whisper-cpu-guard "whisper CPU creates without crashing" -constraints whisperReady -body {
+    set h [genai::create_whisper -path $model_dir -rate 16000 -device CPU]
+    $h close
+    set ok 1
+} -result 1
+
+test whisper-empty-device-defaults-cpu "empty -device uses the CPU default" -constraints whisperReady -body {
+    set h [genai::create_whisper -path $model_dir -rate 16000 -device ""]
+    $h close
+    set ok 1
+} -result 1
+
+test whisper-npu-isolated "NPU probe runs in a child and reports a status" -constraints whisperReady -body {
+    set unable [expr {![file exists $probe]}]
+    set rc [catch {exec /bin/bash $probe 2>@1} out opts]
+    if {$rc} {
+        set ec [expr {[dict exists $opts -errorcode] ? [dict get $opts -errorcode] : {}}]
+        set code [lindex $ec end]
+    } else {
+        set code 0
+    }
+    list \
+        [expr {!$unable && $code in {0 1 2}}] \
+        [regexp {CPU: rc=[0-9]+} $out] \
+        [regexp {NPU: rc=[0-9]+} $out]
+} -result {1 1 1}
+
+cleanupTests
