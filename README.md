@@ -16,8 +16,9 @@ The application monitors microphone input, performs voice activity detection, tr
 - Multiple speech recognition engines:
   - **Vosk** (Kaldi, streaming, in-process)
   - **sherpa-onnx** (in-process) — one engine that auto-detects the model kind and runs streaming Zipformer, offline Parakeet (TDT & CTC), Moonshine, Whisper, SenseVoice, and NVIDIA Canary
+  - **whisper-ov** (in-process) — OpenVINO GenAI WhisperPipeline on CPU; batch transcription of OpenVINO IR Whisper models
 
-  Both engines run in-process (critcl); there is no external/Python engine.
+  All engines run in-process (critcl); there is no external/Python engine.
 - Voice activity detection: energy threshold or **Silero VAD** (OpenVINO, CPU/NPU)
 - Capability-aware endpointing: streaming models finalize on their own end-of-utterance signal; batch models finalize on VAD-silence or partial-stability
 - Utterance-level confidence filtering
@@ -116,6 +117,12 @@ The `sherpa-onnx` engine inspects the selected model directory (`sherpa::detect_
 | canary | NVIDIA Canary 180M | external (batch) |
 
 Batch (offline) recognizers buffer the utterance's audio during `process` and decode once in `final-result`.
+
+### Engine and model selection
+
+Selection is engine-first: Settings → Speech Engine picks the engine, and the Model dropdown lists only that engine's directories (`models/vosk`, `models/sherpa-onnx`, `models/whisper-ov`). The model must match the engine's expected layout — a sherpa model under `models/whisper-ov/` will not load, and vice versa. A missing or unloadable model degrades gracefully: the GUI starts with a warning so another engine can be picked.
+
+Within `sherpa-onnx`, behavior is model-driven: the engine inspects the directory and dispatches per the table above (streaming models self-endpoint with live partials; offline models finalize on VAD-silence or partial-stability). `whisper-ov` accepts OpenVINO IR Whisper directories (detected by `openvino_encoder_model.xml`); other GenAI model types are not supported by its binding.
 
 ## Dependencies
 
