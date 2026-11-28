@@ -29,6 +29,13 @@ namespace eval ::engine {
         sherpa-onnx,model_config   "sherpa_modelfile"
         sherpa-onnx,endpointing    "detect"
         sherpa-onnx,emits_partials "detect"
+
+        whisper-ov,command        ""
+        whisper-ov,type           "critcl"
+        whisper-ov,model_dir      "whisper-ov"
+        whisper-ov,model_config   "whisperov_modelfile"
+        whisper-ov,endpointing    "external"
+        whisper-ov,emits_partials "no"
     }
 
     # Check if engine is registered
@@ -179,6 +186,7 @@ namespace eval ::engine {
                 }
                 lappend ::auto_path [file join $script_dir vosk lib vosk]
                 lappend ::auto_path [file join $script_dir sherpa lib sherpa]
+                lappend ::auto_path [file join $script_dir genai lib genai]
                 lappend ::auto_path [file join $script_dir audio lib audio]
                 lappend ::auto_path [file join $script_dir ov lib ov]
 
@@ -626,6 +634,12 @@ namespace eval ::engine {
             set model_path [get_model_path $::config(sherpa_modelfile)]
             if {$model_path eq "" || ![file exists $model_path]} {
                 puts "ERROR: sherpa-onnx model not found"
+                return false
+            }
+        } elseif {$engine_name eq "whisper-ov"} {
+            set model_path [get_model_path $::config(whisperov_modelfile)]
+            if {$model_path eq "" || ![file exists $model_path]} {
+                puts "ERROR: whisper-ov model not found"
                 return false
             }
         } else {

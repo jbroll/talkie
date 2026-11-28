@@ -36,7 +36,7 @@ set buffer_overflows 0
 set vad_prob -1.0
 
 # Available speech engines (global list for config dialog)
-set ::speech_engines {vosk sherpa-onnx}
+set ::speech_engines {vosk sherpa-onnx whisper-ov}
 
 # Available VAD engines and devices
 set ::vad_engines {threshold silero}
@@ -61,6 +61,9 @@ array set ::config {
     vosk_modelfile            vosk-model-en-us-0.22-lgraph
     sherpa_num_threads        4
     sherpa_modelfile          sherpa-onnx-streaming-zipformer-en-2023-06-26
+    whisperov_modelfile       whisper-large-v3-turbo-int8-ov
+    whisperov_device          CPU
+    whisperov_lib             {}
     vad_engine                threshold
     vad_device                CPU
     vad_threshold             0.5
@@ -153,6 +156,8 @@ proc build_config_spec {} {
     } elseif {$::config(speech_engine) eq "sherpa-onnx"} {
         lappend config_spec @ "Threads" @ :config(sherpa_num_threads) -width 10 <--> config(sherpa_num_threads) -from 1 -to 16 &
         lappend config_spec @ "Model" x ? config(sherpa_modelfile) -listvariable sherpa_model_files &
+    } elseif {$::config(speech_engine) eq "whisper-ov"} {
+        lappend config_spec @ "Model" x ? config(whisperov_modelfile) -listvariable whisperov_model_files &
     }
 
     lappend config_spec @ "" - &
@@ -195,8 +200,8 @@ proc config {} {
     # Refresh what the dialog shows from disk every time it opens:
     #   - config_reload picks up external edits to talkie.conf (e.g.
     #     build-custom-vosk.sh --switch writing a new vosk_modelfile).
-    #   - config_refresh_models re-scans models/vosk + models/sherpa-onnx so
-    #     newly-built model dirs appear in the dropdown without a restart.
+    #   - config_refresh_models re-scans models/vosk + models/sherpa-onnx +
+    #     models/whisper-ov so newly-added model dirs appear without a restart.
     config_reload
     config_refresh_models
 

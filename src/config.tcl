@@ -52,6 +52,9 @@ proc config_load {} {
         confidence_threshold       100
         sherpa_modelfile           sherpa-onnx-streaming-zipformer-en-2023-06-26
         sherpa_num_threads         4
+        whisperov_modelfile        whisper-large-v3-turbo-int8-ov
+        whisperov_device           CPU
+        whisperov_lib              {}
         speech_floor_percentile    70
         speech_max_multiplier      1.3
         spike_suppression_seconds  0.3
@@ -76,16 +79,20 @@ proc config_load {} {
 }
 
 proc config_refresh_models {} {
-    # Refresh model lists for both engines
+    # Refresh model lists for all engines
     set vosk_dir [file join [file dirname $::script_dir] models vosk]
     set sherpa_dir [file join [file dirname $::script_dir] models sherpa-onnx]
+    set whisperov_dir [file join [file dirname $::script_dir] models whisper-ov]
 
     set ::vosk_model_files [lsort [lmap item [glob -nocomplain -directory $vosk_dir -type d *] {file tail $item}]]
     set ::sherpa_model_files [lsort [lmap item [glob -nocomplain -directory $sherpa_dir -type d *] {file tail $item}]]
+    set ::whisperov_model_files [lsort [lmap item [glob -nocomplain -directory $whisperov_dir -type d *] {file tail $item}]]
 
     # Legacy: keep ::model_files for backwards compatibility
     if {$::config(speech_engine) eq "vosk"} {
         set ::model_files $::vosk_model_files
+    } elseif {$::config(speech_engine) eq "whisper-ov"} {
+        set ::model_files $::whisperov_model_files
     } else {
         set ::model_files $::sherpa_model_files
     }
@@ -96,6 +103,7 @@ proc config_trace {} {
     trace add variable ::config(speech_engine) write config_engine_change
     trace add variable ::config(vosk_modelfile) write config_model_change
     trace add variable ::config(sherpa_modelfile) write config_model_change
+    trace add variable ::config(whisperov_modelfile) write config_model_change
     trace add variable ::config(typing_delay_ms) write config_typing_delay_change
     trace add variable ::config(input_device) write config_input_device_change
     trace add variable ::config(confidence_threshold) write config_output_change
