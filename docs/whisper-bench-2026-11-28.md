@@ -319,3 +319,9 @@ they should describe the same clip.
   not a test failure (`Failed 0`).
 - `grep -c 'whisper' docs/whisper-bench-2026-11-28.md` returns 35, so
   all three whisper rows plus context are present.
+
+## NPU follow-up
+
+Decision from the headless table: `small.en` (1.43 s median on the 7 s clip) is listed in `MODELS.md` as a high-accuracy opt-in, while `distil-large-v3` (2.03 s) and `turbo` (2.33 s) exceed the 1500 ms budget and stay out of the recommended table.
+Next step is an NPU path, not more CPU tuning: compare OpenVINO GenAI's speech-recognition pipeline against sherpa-onnx's ORT OpenVINO-EP, because the prebuilt sherpa-onnx library has no Intel-NPU ASR path.
+Gate that work on a mic-pass confirmation of these headless medians (the `VOSK-MS:` procedure above) and on reaching the 600 ms adopt threshold for a 7 s clip.

@@ -35,6 +35,7 @@ Install into `models/sherpa-onnx/` (download from
 | `sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8` | offline-transducer | best | ~0.6s / 7s @ 4 threads | ✅ | max English accuracy |
 | `sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8` | offline-ctc | good | very fast | ✅ | small/fast |
 | `sherpa-onnx-whisper-tiny.en` | whisper | good | moderate (autoregressive) | ✅ | robustness / multilingual family |
+| `sherpa-onnx-whisper-small.en` | whisper | high | ~1.4s / 7s clip @ 4 threads | ✅ | **high-accuracy opt-in** (Whisper small) |
 | `sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8` | canary | high | fast | ✅ | multilingual (en/es/de/fr) |
 | `sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-*` | sense-voice | fair (EN) | very fast | ✅ (+ITN) | speed / multilingual, ITN (numbers→digits) |
 | `sherpa-onnx-streaming-zipformer-en-2023-06-26` | online-transducer | fair | real-time partials | ❌ (ALL-CAPS) | live word-by-word, lowest latency |
