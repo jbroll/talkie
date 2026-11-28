@@ -24,6 +24,16 @@ $HOME/.local/lib64
 | `libctranslate2.so` | `~/.local/lib64/` | CTranslate2 (T5 grammar) |
 | `libsentencepiece.so` | `~/.local/lib/` | SentencePiece tokenizer |
 
+**Driver requirement:** linux-npu-driver **>= 1.39.1**. The OpenVINO NPU
+compiler plugins (`libopenvino_intel_npu_compiler.so`,
+`libopenvino_intel_npu_compiler_loader.so`, pinned from OpenVINO 2026.4.1)
+must sit next to `libze_intel_npu.so` in
+`~/pkg/linux-npu-driver/build/lib`. Older drivers, or a missing compiler
+`.so`, fail with `ZE_RESULT_ERROR_UNSUPPORTED_VERSION` /
+`ZE_RESULT_ERROR_UNSUPPORTED_FEATURE` (and `Failed to load driver compiler`
+in the NPU info log); whisper-ov could segfault. See
+`docs/npu-matrix-2026-11-28.md`.
+
 ## Quick Test
 
 ```bash

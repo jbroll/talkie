@@ -141,3 +141,64 @@ fallback, and the out-of-process probe. Run it with:
 ```bash
 cd src/tests && /home/john/bin/tclsh genai_npu_guard.test
 ```
+
+## Driver upgrade 1.28.0 → 1.39.1 (2026-11-28)
+
+The earlier NPU failures were a driver packaging problem, not an NPU or model
+limitation. With linux-npu-driver 1.39.1 — and the OpenVINO compiler plugins
+placed next to the UMD — whisper-ov creates and decodes on the NPU
+in-process.
+
+### Root causes
+
+- **UMD/loader version skew versus OpenVINO 2026.4.1.** The 1.28.0 install's
+  Level Zero UMD and loader were too old for the NPU plugin shipped with
+  OpenVINO 2026.4.1. This surfaced as
+  `ZE_RESULT_ERROR_UNSUPPORTED_VERSION` / `UNSUPPORTED_FEATURE` and, during
+  `WhisperPipelineStatefulImpl` construction, as a segfault in
+  `L0::DiskCache::computeKey`.
+- **Missing compiler .so files next to the UMD.** The 1.28.0 install shipped
+  `libze_intel_npu.so` but not
+  `libopenvino_intel_npu_compiler{,_loader}.so`. With
+  `ZE_INTEL_NPU_LOGLEVEL=INFO` the plugin logged
+  `Failed to load driver compiler`, which produced the misleading
+  `ZE_RESULT_ERROR_UNSUPPORTED_FEATURE` and the eventual crash. The compiler
+  libraries (pinned from the `ov-genai-venv` OpenVINO 2026.4.1 tree) are now
+  deployed alongside the UMD.
+
+### What was built
+
+- Worktree `~/pkg/npu-driver-1.39`, checked out at linux-npu-driver
+  `v1.39.1`.
+- CMake defaults as shipped: `Release` build, validation **ON**, compiler
+  **OFF** (the OpenVINO compiler plugins are supplied separately, see above).
+- Level Zero 1.34.0 pulled in through FetchContent.
+
+### What was deployed
+
+- The 1.39.1 `.so` set plus the compiler `.so` files in the canonical
+  `~/pkg/linux-npu-driver/build/lib`.
+- Symlinks repointed to the new libraries. The old 1.28.0 `.so` files remain
+  alongside, with a full copy in `lib-1.28-bak`.
+
+### Measured results
+
+| Check | Result |
+|---|---|
+| `NPU_COMPILER_VERSION` | `524293` (was `0`) |
+| `ov::devices` | `CPU NPU` |
+| ELECTRA (`models/gec/electra-small-generator.onnx`) on NPU | OK |
+| `genai::create_whisper -device NPU` | OK (previously segfaulted) |
+| Whisper NPU decode, 7 s 44.1 kHz clip | 2465 ms, correct transcript |
+| Whisper CPU decode, same clip | 4733 ms, correct transcript |
+| Silero VAD on NPU | still fails |
+
+Silero remains on CPU by design: the model hits a dynamic `Pad` dimension and
+the static-shape reshape runs into the vpux `If`-op limit. This is a model
+limitation, not a driver one; do not attempt model surgery for it.
+
+### Firmware note
+
+The installed `vpu_40xx` firmware from `linux-firmware-20260810` predates the
+verified 20261028 firmware set. It works with driver 1.39.1, but upgrade the
+firmware if NPU instability appears.

@@ -40,12 +40,8 @@ proc ::stt::create {engine_name model_path rate {cfg {}}} {
             if {[dict exists $cfg whisperov_device] && [dict get $cfg whisperov_device] ne ""} {
                 set device [dict get $cfg whisperov_device]
             }
-            # NPU segfaults inside the Intel driver (L0::DiskCache::computeKey);
-            # force CPU for UI and hand-edited config alike.
-            if {[string match -nocase *NPU* $device]} {
-                puts stderr "whisper-ov: NPU disabled (driver segfault, see docs/npu-matrix-2026-11-28.md), using CPU"
-                set device CPU
-            }
+            # NPU requires linux-npu-driver >= 1.39.1 with the compiler .so
+            # files next to libze_intel_npu.so (docs/npu-matrix-2026-11-28.md).
             lappend opts -device $device
             return [genai::create_whisper -path $model_path {*}$opts]
         }
