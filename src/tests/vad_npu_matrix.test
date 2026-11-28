@@ -1,0 +1,55 @@
+#!/usr/bin/env tclsh
+# vad_npu_matrix.test - Silero VAD NPU load matrix + actionable errors
+
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+lappend auto_path [file normalize [file join $here .. ov lib]]
+
+set ovAvailable [expr {![catch {package require ov}]}]
+testConstraint ov $ovAvailable
+
+set npuAvailable 0
+if {$ovAvailable} {
+    set npuAvailable [expr {"NPU" in [ov::devices]}]
+}
+testConstraint npu [expr {$ovAvailable && $npuAvailable}]
+
+if {![namespace exists ::vad::silero]} {
+    source [file join $here .. vad_silero.tcl]
+}
+
+set vadDir [file normalize [file join $here .. .. models vad]]
+set ifless [file join $vadDir silero_vad_ifless.onnx]
+testConstraint vadModel [file exists $ifless]
+
+test vad-cpu-loads "silero ifless loads on CPU" -constraints {ov vadModel} -body {
+    set m [ov::load_model -path $ifless -device CPU]
+    $m close
+    set ok 1
+} -result 1
+
+test ov-load-error-context "load error names model path and device" -constraints ov -body {
+    set rc [catch {ov::load_model -path /nonexistent/silero.onnx -device NPU} msg]
+    list $rc [string match "*/nonexistent/silero.onnx*" $msg] [string match "*NPU*" $msg]
+} -result {1 1 1}
+
+test vad-init-error-context "silero init error names device and model" -body {
+    set rc [catch {::vad::silero::init /nonexistent/silero.onnx NPU} msg]
+    list $rc [string match "*/nonexistent/silero.onnx*" $msg] [string match "*NPU*" $msg]
+} -result {1 1 1}
+
+foreach f {silero_vad.onnx silero_vad_16k.onnx silero_vad_ifless.onnx} {
+    test "vad-npu-error-actionable-$f" "NPU failure for $f names model and device" -constraints npu -body {
+        set path [file join $vadDir $f]
+        if {[catch {ov::load_model -path $path -device NPU} m]} {
+            expr {[string match "*$f*" $m] && [string match "*NPU*" $m]}
+        } else {
+            $m close
+            1
+        }
+    } -result 1
+}
+
+cleanupTests

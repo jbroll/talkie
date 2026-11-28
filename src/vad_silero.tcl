@@ -62,7 +62,8 @@ namespace eval ::vad::silero {
             set model [ov::load_model -path $model_path -device $device]
             set request [$model create_request]
         } err]} {
-            error "vad::silero::init failed: $err"
+            set hint [expr {$device eq "NPU" ? " (NPU unsupported, using CPU)" : ""}]
+            error "vad::silero::init failed ($device $model_path): $err$hint"
         }
 
         # Initialize LSTM state to zeros [2, 1, 128] = 256 floats

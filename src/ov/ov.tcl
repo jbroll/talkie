@@ -92,6 +92,22 @@ static int SetOVError(Tcl_Interp *interp, const char *msg, ov_status_e status) {
     return TCL_ERROR;
 }
 
+/* Utility: set Tcl error with model and device context */
+static int SetOVErrorCtx(Tcl_Interp *interp, const char *msg,
+                         const char *model_path, const char *device_name,
+                         ov_status_e status) {
+    const char *err_msg = ov_get_last_err_msg();
+    Tcl_Obj *obj = Tcl_NewObj();
+    Tcl_AppendStringsToObj(obj, msg, " ", model_path, " for ", device_name,
+                           ": ", ov_status_to_string(status), NULL);
+    Tcl_AppendPrintfToObj(obj, " (%d)", (int)status);
+    if (err_msg) {
+        Tcl_AppendStringsToObj(obj, " - ", err_msg, NULL);
+    }
+    Tcl_SetObjResult(interp, obj);
+    return TCL_ERROR;
+}
+
 /* Initialize OpenVINO core (reference counted) */
 static int init_core(Tcl_Interp *interp) {
     if (g_core != NULL) {
@@ -698,7 +714,7 @@ static int OvLoadModelCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *
         ckfree(ctx->device_name);
         ckfree((char*)ctx);
         release_core();
-        return SetOVError(interp, "Failed to read model", status);
+        return SetOVErrorCtx(interp, "Failed to read model", model_path, device_name, status);
     }
 
     /* Compile model for target device - NPU needs special config */
@@ -712,7 +728,7 @@ static int OvLoadModelCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *
             ckfree(ctx->device_name);
             ckfree((char*)ctx);
             release_core();
-            return SetOVError(interp, "Failed to set NPU compiler type", status);
+            return SetOVErrorCtx(interp, "Failed to set NPU compiler type", model_path, device_name, status);
         }
     }
     status = ov_core_compile_model(g_core, ctx->model, device_name, 0,
@@ -723,7 +739,7 @@ static int OvLoadModelCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *
         ckfree(ctx->device_name);
         ckfree((char*)ctx);
         release_core();
-        return SetOVError(interp, "Failed to compile model", status);
+        return SetOVErrorCtx(interp, "Failed to compile model", model_path, device_name, status);
     }
 
     /* Create unique Tcl command name */
