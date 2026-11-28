@@ -29,7 +29,7 @@ echo "model: $MODEL"
 
 probe() {
     ROOT="$ROOT" MODEL="$MODEL" DEVICE="$1" "$TCLSH" <<'EOF'
-lappend auto_path [list [file join $::env(ROOT) src genai lib]]
+lappend auto_path [file join $::env(ROOT) src genai lib]
 package require genai
 if {[catch {genai::create_whisper -path $::env(MODEL) -rate 16000 -device $::env(DEVICE)} h]} {
     puts "FAIL $::env(DEVICE): $h"
@@ -50,7 +50,7 @@ for dev in NPU "HETERO:NPU,CPU" GPU; do
     rc=$?
     echo "$dev: rc=$rc"
     case "$dev" in
-        NPU) npu_rc=$rc ;;
+        *NPU*) npu_rc=$rc ;;
     esac
 done
 

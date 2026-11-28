@@ -1,0 +1,94 @@
+# stt_whisperov_npu_guard.test - whisper-ov NPU is refused in-process.
+#
+# Selecting NPU for whisper-ov has segfaulted inside the Intel NPU driver
+# (docs/npu-matrix-2026-11-28.md), so stt::create must force CPU before genai
+# is reached. genai is stubbed here so no real model load happens.
+
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+lappend auto_path [file join $::env(HOME) .local lib tcllib2.0]
+lappend auto_path [file join $here .. genai lib]
+source [file join $here .. stt.tcl]
+
+testConstraint genai [expr {![catch {package require genai}]}]
+
+proc install_genai_stub {} {
+    set ::guard_args {}
+    rename genai::create_whisper genai::_real_create_whisper
+    proc genai::create_whisper {args} {
+        set ::guard_args $args
+        return guard_handle
+    }
+}
+
+proc remove_genai_stub {} {
+    rename genai::create_whisper {}
+    rename genai::_real_create_whisper genai::create_whisper
+}
+
+proc capture_stderr {script} {
+    set ::guard_stderr ""
+    rename ::puts ::guard_puts
+    proc ::puts {args} {
+        if {[llength $args] == 2 && [lindex $args 0] eq "stderr"} {
+            append ::guard_stderr [lindex $args 1] "\n"
+        } else {
+            tailcall ::guard_puts {*}$args
+        }
+    }
+    set rc [catch {uplevel 1 $script} res]
+    rename ::puts {}
+    rename ::guard_puts ::puts
+    return [list $rc $res $::guard_stderr]
+}
+
+test whisperov-npu-forced-cpu "NPU config falls back to CPU with a warning" -constraints genai -setup {
+    install_genai_stub
+} -body {
+    set r [capture_stderr {::stt::create whisper-ov /nonexistent/model 16000 {whisperov_device NPU}}]
+    list [lindex $r 0] [dict get $::guard_args -device] \
+        [string match "*whisper-ov: NPU disabled*" [lindex $r 2]] \
+        [string match "*npu-matrix-2026-11-28.md*" [lindex $r 2]]
+} -result {0 CPU 1 1} -cleanup {
+    remove_genai_stub
+}
+
+test whisperov-npu-case-insensitive "lowercase npu also falls back to CPU" -constraints genai -setup {
+    install_genai_stub
+} -body {
+    set r [capture_stderr {::stt::create whisper-ov /nonexistent/model 16000 {whisperov_device npu}}]
+    list [dict get $::guard_args -device] [string match "*NPU disabled*" [lindex $r 2]]
+} -result {CPU 1} -cleanup {
+    remove_genai_stub
+}
+
+test whisperov-hetero-npu-forced-cpu "any device containing NPU falls back to CPU" -constraints genai -setup {
+    install_genai_stub
+} -body {
+    set r [capture_stderr {::stt::create whisper-ov /nonexistent/model 16000 {whisperov_device HETERO:NPU,CPU}}]
+    list [dict get $::guard_args -device] [string match "*NPU disabled*" [lindex $r 2]]
+} -result {CPU 1} -cleanup {
+    remove_genai_stub
+}
+
+test whisperov-cpu-untouched "CPU config passes through without a warning" -constraints genai -setup {
+    install_genai_stub
+} -body {
+    set r [capture_stderr {::stt::create whisper-ov /nonexistent/model 16000 {whisperov_device CPU}}]
+    list [dict get $::guard_args -device] [lindex $r 2]
+} -result {CPU {}} -cleanup {
+    remove_genai_stub
+}
+
+test whisperov-empty-device-cpu "empty config device uses CPU" -constraints genai -setup {
+    install_genai_stub
+} -body {
+    set r [capture_stderr {::stt::create whisper-ov /nonexistent/model 16000 {whisperov_device ""}}]
+    list [dict get $::guard_args -device] [lindex $r 2]
+} -result {CPU {}} -cleanup {
+    remove_genai_stub
+}
+
+cleanupTests

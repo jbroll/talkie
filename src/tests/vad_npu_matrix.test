@@ -35,7 +35,7 @@ test ov-load-error-context "load error names model path and device" -constraints
     list $rc [string match "*/nonexistent/silero.onnx*" $msg] [string match "*NPU*" $msg]
 } -result {1 1 1}
 
-test vad-init-error-context "silero init error names device and model" -body {
+test vad-init-error-context "silero init error names device and model" -constraints ov -body {
     set rc [catch {::vad::silero::init /nonexistent/silero.onnx NPU} msg]
     list $rc [string match "*/nonexistent/silero.onnx*" $msg] [string match "*NPU*" $msg]
 } -result {1 1 1}

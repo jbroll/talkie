@@ -35,14 +35,18 @@ proc ::stt::create {engine_name model_path rate {cfg {}}} {
         whisper-ov {
             package require genai
             # Batch offline model: no partials, endpointing is external (VAD).
-            set opts [list -rate $rate -device CPU -language en -task transcribe]
-            foreach {key flag} {
-                whisperov_device -device
-            } {
-                if {[dict exists $cfg $key] && [dict get $cfg $key] ne ""} {
-                    lappend opts $flag [dict get $cfg $key]
-                }
+            set opts [list -rate $rate -language en -task transcribe]
+            set device CPU
+            if {[dict exists $cfg whisperov_device] && [dict get $cfg whisperov_device] ne ""} {
+                set device [dict get $cfg whisperov_device]
             }
+            # NPU segfaults inside the Intel driver (L0::DiskCache::computeKey);
+            # force CPU for UI and hand-edited config alike.
+            if {[string match -nocase *NPU* $device]} {
+                puts stderr "whisper-ov: NPU disabled (driver segfault, see docs/npu-matrix-2026-11-28.md), using CPU"
+                set device CPU
+            }
+            lappend opts -device $device
             return [genai::create_whisper -path $model_path {*}$opts]
         }
         default { error "::stt::create: unknown engine $engine_name" }
