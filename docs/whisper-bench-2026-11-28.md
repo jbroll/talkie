@@ -1,9 +1,9 @@
 # Whisper CPU benchmark, 2026-11-28
 
-Fixed-config benchmark of the three whisper models installed for the
-NPU/CPU comparison work. All numbers are CPU only: the prebuilt
-sherpa-onnx library has no Intel-NPU ASR path, so this run measures the
-CPU baseline the NPU work must beat.
+Fixed-config CPU benchmark of the three whisper models installed for the
+NPU/CPU comparison work, plus three baseline models. All numbers are CPU
+only: the prebuilt sherpa-onnx library has no Intel-NPU ASR path, so this
+run measures the CPU baseline the NPU work must beat.
 
 ## Fixed configuration
 
@@ -39,23 +39,57 @@ extracted directory in `models/sherpa-onnx/` is
 or doc that looks for a `*large-v3-turbo*` directory will not find this
 install.
 
-All three installed directories are detected as `whisper` by
-`sherpa::detect_kind` (name marker) and load through
-`sherpa::load_whisper_model`. The loader prefers `*encoder*int8*.onnx`
-and `*decoder*int8*.onnx`, so even `small.en`, which ships both fp32
-and int8 files, runs int8 in Talkie.
+All six directories are detected by `sherpa::detect_kind` and load through
+`sherpa::load_auto`, which is the same entry point `stt::create` uses.
+The whisper loader prefers `*encoder*int8*.onnx` and
+`*decoder*int8*.onnx`, so `small.en` and `tiny.en`, which ship both fp32
+and int8 files, run int8 in Talkie.
 
-| Directory | Size (`du -sh`) | Encoder used | Decoder used | Tokens | int8? |
-|---|---|---|---|---|---|
-| `sherpa-onnx-whisper-small.en` | 1.3G | `small.en-encoder.int8.onnx` (107 MiB) | `small.en-decoder.int8.onnx` (250 MiB) | `small.en-tokens.txt` | yes (fp32 copies also present, ignored) |
-| `sherpa-onnx-whisper-turbo` | 990M | `turbo-encoder.int8.onnx` (643 MiB) | `turbo-decoder.int8.onnx` (344 MiB) | `turbo-tokens.txt` | yes |
-| `sherpa-onnx-whisper-distil-large-v3` | 940M | `distil-large-v3-encoder.int8.onnx` (637 MiB) | `distil-large-v3-decoder.int8.onnx` (300 MiB) | `distil-large-v3-tokens.txt` | yes |
+Provenance: the three whisper dirs were installed by Task 1. The three
+baseline dirs were copied from the main checkout for this measurement
+(`models/` is gitignored, so nothing here is committed):
 
-Loader contract confirmed headless for all three: `sherpa::load_whisper_model`
-created a recognizer, and `process` / `final-result` returned the expected
-dict shapes.
+```bash
+cp -a /home/john/src/talkie/models/sherpa-onnx/sherpa-onnx-moonshine-tiny-en-int8 \
+      /home/john/src/talkie/models/sherpa-onnx/sherpa-onnx-whisper-tiny.en \
+      /home/john/src/talkie/models/sherpa-onnx/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8 \
+      models/sherpa-onnx/
+```
 
-## Headless direct decode (measured)
+`ls -d models/sherpa-onnx/*/` now shows:
+
+```
+models/sherpa-onnx/sherpa-onnx-moonshine-tiny-en-int8/
+models/sherpa-onnx/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/
+models/sherpa-onnx/sherpa-onnx-whisper-distil-large-v3/
+models/sherpa-onnx/sherpa-onnx-whisper-small.en/
+models/sherpa-onnx/sherpa-onnx-whisper-tiny.en/
+models/sherpa-onnx/sherpa-onnx-whisper-turbo/
+```
+
+| Directory | Size (`du -sh`) | Files used (size) | int8? |
+|---|---|---|---|
+| `sherpa-onnx-whisper-small.en` | 1.3G | `small.en-encoder.int8.onnx` (107 MiB), `small.en-decoder.int8.onnx` (250 MiB), `small.en-tokens.txt` | yes (fp32 copies present, ignored) |
+| `sherpa-onnx-whisper-turbo` | 990M | `turbo-encoder.int8.onnx` (643 MiB), `turbo-decoder.int8.onnx` (344 MiB), `turbo-tokens.txt` | yes |
+| `sherpa-onnx-whisper-distil-large-v3` | 940M | `distil-large-v3-encoder.int8.onnx` (637 MiB), `distil-large-v3-decoder.int8.onnx` (300 MiB), `distil-large-v3-tokens.txt` | yes |
+| `sherpa-onnx-whisper-tiny.en` | 245M | `tiny.en-encoder.int8.onnx` (12 MiB), `tiny.en-decoder.int8.onnx` (86 MiB), `tiny.en-tokens.txt` | yes (fp32 copies present, ignored) |
+| `sherpa-onnx-moonshine-tiny-en-int8` | 120M | `preprocess.onnx` (6.5 MiB, fp32), `encode.int8.onnx` (17 MiB), `uncached_decode.int8.onnx` (51 MiB), `cached_decode.int8.onnx` (43 MiB), `tokens.txt` | encoders/decoders int8; preprocessor fp32 only |
+| `sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8` | 631M | `encoder.int8.onnx` (622 MiB), `decoder.int8.onnx` (6.9 MiB), `joiner.int8.onnx` (1.7 MiB), `tokens.txt` | yes |
+
+Loader contract confirmed headless for all six: `sherpa::load_auto` created
+a recognizer of the expected kind, and `process` / `final-result` returned
+the expected dict shapes.
+
+## Headless direct decode (measured proxy)
+
+The plan's Step 2 asks for Settings/mic runs capturing `SEGMENT-END` and
+`vosk_ms`. A mic/GUI run is not possible in this headless environment, so
+the measured rows below use the closest honest proxy: they time
+`sherpa::final-result` directly, which is exactly what `vosk_ms` wraps
+(`src/engine.tcl`: `$start_us = [clock microseconds]; set final [stt::final $stt_handle]; set vosk_ms = ...`).
+The excluded parts are mic capture, VAD, partials, and the output/GEC
+pipeline; none of those are inside `vosk_ms`. The mic pass section below
+gives the copy-paste procedure for the app-level numbers.
 
 Same audio for every model: the first 7.0 s of `test_audio/voice-sample.wav`,
 converted to 16 kHz mono s16:
@@ -64,26 +98,24 @@ converted to 16 kHz mono s16:
 ffmpeg -y -i test_audio/voice-sample.wav -t 7 -ar 16000 -ac 1 -sample_fmt s16 /tmp/opencode/bench-7s.wav
 ```
 
-Each model was loaded once, then decoded three times. The timed section is
-`sherpa::final-result`, which is the same call `stt::final` makes and the
-same span the app reports as `vosk_ms`. These are not GUI/mic runs; they
-exercise the real critcl binding and real model files headless.
+Each model was loaded once with `sherpa::load_auto` (4 threads), then
+decoded three times. Timed section: `sherpa::final-result`.
 
 | Model | onnx files (int8?) | trial decode ms (3x) | median | RTF (=median/7000) | notes |
 |---|---|---|---|---|---|
-| `sherpa-onnx-whisper-small.en` | encoder+decoder, int8 | 1438, 1423, 1386 | 1423 | 0.203 | most stable of the three; transcript matches clip start |
-| `sherpa-onnx-whisper-turbo` | encoder+decoder, int8 | 4443, 2555, 2297 | 2555 | 0.365 | first trial 4443 ms is lazy-init/alloc overhead; later trials ~2.3-2.6 s |
-| `sherpa-onnx-whisper-distil-large-v3` | encoder+decoder, int8 | 2757, 2050, 2032 | 2050 | 0.293 | first trial 2757 ms includes warmup; steady ~2.0 s |
-| `sherpa-onnx-moonshine-tiny-en-int8` (baseline) | not installed in this worktree | TO-MEASURE | TO-MEASURE | TO-MEASURE | `models/` is gitignored; only the three whisper dirs exist here. `MODELS.md` baseline: ~0.18 s / 7 s clip |
-| `sherpa-onnx-whisper-tiny.en` (baseline) | not installed in this worktree | TO-MEASURE | TO-MEASURE | TO-MEASURE | same reason; `MODELS.md` lists it as "moderate (autoregressive)" |
-| `sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8` (baseline) | not installed in this worktree | TO-MEASURE | TO-MEASURE | TO-MEASURE | same reason; `MODELS.md` baseline: ~0.6 s / 7 s at 4 threads |
+| `sherpa-onnx-moonshine-tiny-en-int8` (baseline) | preprocess fp32; encode/decoders int8 | 164, 145, 142 | 145 | 0.021 | fastest; transcript "The Quit Brown Fox, J.R." |
+| `sherpa-onnx-whisper-tiny.en` (baseline) | encoder+decoder, int8 | 331, 329, 337 | 331 | 0.047 | stable; "The Quit Brown Fox, jump." |
+| `sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8` (baseline) | encoder+decoder+joiner, int8 | 477, 432, 378 | 432 | 0.062 | matches `MODELS.md` ~0.6 s figure; best transcript |
+| `sherpa-onnx-whisper-small.en` | encoder+decoder, int8 | 1474, 1431, 1397 | 1431 | 0.204 | stable |
+| `sherpa-onnx-whisper-distil-large-v3` | encoder+decoder, int8 | 2026, 2034, 2060 | 2034 | 0.291 | very stable ~2.0 s |
+| `sherpa-onnx-whisper-turbo` | encoder+decoder, int8 | 3734, 2318, 2325 | 2325 | 0.332 | first trial 3734 ms is lazy-init/alloc overhead; later trials ~2.3 s |
 
 Transcripts from the 7 s clip were consistent across models, for example
 `small.en`: "Hi there! This is a sample voice recording created for speech
 synthesis testing. The quit Brown Fox jump..." (the clip cuts mid-sentence,
 hence the trailing fragment).
 
-The headless harness used for the measured rows:
+The harness used for the measured rows:
 
 ```tcl
 package require sherpa
@@ -92,61 +124,149 @@ set f [open /tmp/opencode/bench-7s.wav rb]
 fconfigure $f -translation binary
 set pcm [read $f]
 close $f
-set h [sherpa::load_whisper_model -path models/sherpa-onnx/<dir> -rate 16000 -num-threads 4]
-for {set i 1} {$i <= 3} {incr i} {
-    $h process $pcm
-    set t [clock microseconds]
-    set res [$h final-result]
-    puts [format "trial %d: %.0f ms %s" $i [expr {([clock microseconds]-$t)/1000.0}] [dict get $res text]]
+foreach dir [lsort [glob -directory models/sherpa-onnx *]] {
+    set h [sherpa::load_auto -path $dir -rate 16000 -num-threads 4]
+    for {set i 1} {$i <= 3} {incr i} {
+        $h process $pcm
+        set t [clock microseconds]
+        set res [$h final-result]
+        puts [format "%s trial %d: %.0f ms %s" [file tail $dir] $i \
+            [expr {([clock microseconds]-$t)/1000.0}] [dict get $res text]]
+    }
+    $h close
 }
-$h close
 ```
 
-Run it with the binding built (`make -C src/sherpa`) and:
+Run it with the binding built and the libs on the loader path:
 
 ```bash
+make -C src/sherpa
 LD_LIBRARY_PATH=$HOME/.local/lib TCLLIBPATH=src/sherpa/lib tclsh bench.tcl
 ```
 
-## GUI/mic pass (TO-MEASURE)
+## GUI/mic pass procedure (human, TO-MEASURE)
 
-The headless numbers above do not include mic capture, VAD, partials, or
-the GEC/output pipeline. The human pass still needs to be run for the
-decision in Task 3, using the same ~7 s English clip spoken three times per
-model at the fixed config.
+This is the plan's Step 2 app-level run. Run it on the laptop with a mic.
+It needs a display and a real input device; it cannot be done headless.
 
-Exact procedure:
+Prerequisites:
 
 ```bash
 cd /home/john/.local/share/opencode/worktree/e06c96/whisper-bench
-./src/talkie.sh 2>/tmp/talkie-bench-stderr.log
+make -C src/sherpa            # on-demand critcl binding used by engine.tcl
 ```
 
-In Settings, select the model, keep the fixed config values above, and read
-the same clip three times with a pause between takes. `SEGMENT-END: calling
-final-result` is printed to stderr for every finalized segment:
+The six model dirs listed above must exist under `models/sherpa-onnx/`
+(copy the baselines from the main checkout if this is a fresh worktree).
+
+### 1. Pin the fixed config
+
+The config file is `$XDG_CONFIG_HOME/talkie.conf` when `XDG_CONFIG_HOME` is
+set, otherwise `~/.talkie.conf`. This writes the five fixed values and
+leaves every other key alone:
 
 ```bash
-grep -c 'SEGMENT-END: calling final-result' /tmp/talkie-bench-stderr.log
+CONF="${XDG_CONFIG_HOME:-$HOME}/talkie.conf"
+test -f "$CONF" || echo '{}' > "$CONF"
+jq '. + {speech_engine:"sherpa-onnx", sherpa_num_threads:4,
+         silence_seconds:0.3, partial_stable_seconds:0.6,
+         lookback_seconds:0.5, vad_engine:"threshold"}' "$CONF" > "$CONF.tmp" \
+  && mv "$CONF.tmp" "$CONF"
+jq '{speech_engine,sherpa_num_threads,silence_seconds,partial_stable_seconds,lookback_seconds,vad_engine}' "$CONF"
 ```
 
-The decode time itself (`vosk_ms`) is rendered in the final-text pane as a
-`[V:<ms>]` suffix on each line, for example `[V:1423]`. Copy the three
-`V:` values per model into the table below. If the log is needed instead of
-the GUI, add a temporary `puts stderr "V:$vosk_ms"` next to the existing
-`display_final` call and remove it before committing.
+Expected output of the last command:
 
-| Model | onnx files (int8?) | trial decode ms (3x) | median | RTF (=median/7000) | notes |
+```json
+{"speech_engine":"sherpa-onnx","sherpa_num_threads":4,"silence_seconds":0.3,"partial_stable_seconds":0.6,"lookback_seconds":0.5,"vad_engine":"threshold"}
+```
+
+### 2. Capture `vosk_ms` on stderr
+
+`vosk_ms` normally only reaches the final-text pane as `[V:<ms>]`. This
+wrapper prints it to stderr without editing the repo. Save it as
+`/tmp/opencode/talkie-bench-wrap.tcl`:
+
+```tcl
+proc ::bench_hook {} {
+    if {[info commands ::audio::display_final] eq ""} {
+        after 100 ::bench_hook
+        return
+    }
+    rename ::audio::display_final ::audio::display_final.bench
+    proc ::audio::display_final {text conf vosk_ms gec_timing} {
+        puts stderr "VOSK-MS: [format %.0f $vosk_ms] TEXT: $text"
+        ::audio::display_final.bench $text $conf $vosk_ms $gec_timing
+    }
+}
+after 100 ::bench_hook
+source /home/john/.local/share/opencode/worktree/e06c96/whisper-bench/src/talkie.tcl
+```
+
+`info script` inside the sourced `talkie.tcl` still resolves to
+`src/talkie.tcl`, so `script_dir` and all relative paths stay correct.
+The hook re-arms every 100 ms until `::audio::display_final` exists, so it
+does not depend on when the app first enters its event loop. This
+mechanism was tested with a stand-in proc: the wrapper printed
+`VOSK-MS: 123 TEXT: hello` and then called the original.
+
+### 3. Run each model three times
+
+Quit any running Talkie instance first; the app exits immediately if the
+single-instance socket is already taken. Then do one model at a time: read
+the same ~7 s English clip three times with a clear pause between takes,
+then quit Talkie (Ctrl-Q or the window close button) so the log is
+complete.
+
+```bash
+CONF="${XDG_CONFIG_HOME:-$HOME}/talkie.conf"
+export LD_LIBRARY_PATH="$HOME/.local/lib:$LD_LIBRARY_PATH"
+for MODEL in sherpa-onnx-whisper-small.en sherpa-onnx-whisper-turbo \
+             sherpa-onnx-whisper-distil-large-v3 sherpa-onnx-whisper-tiny.en \
+             sherpa-onnx-moonshine-tiny-en-int8 \
+             sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8; do
+    jq --arg m "$MODEL" '.sherpa_modelfile=$m' "$CONF" > "$CONF.tmp" \
+      && mv "$CONF.tmp" "$CONF"
+    echo "=== $MODEL: speak the clip 3x, then quit Talkie"
+    taskset -c 0-11 tclsh /tmp/opencode/talkie-bench-wrap.tcl \
+        2>"/tmp/talkie-bench-$MODEL.log"
+    grep -c 'SEGMENT-END: calling final-result' "/tmp/talkie-bench-$MODEL.log"
+    grep 'VOSK-MS:' "/tmp/talkie-bench-$MODEL.log"
+done
+```
+
+Notes:
+
+- `taskset -c 0-11` matches what `src/talkie.sh` does on this hybrid CPU.
+  Drop it if your P-core set differs.
+- The loop is interactive: it waits for you to speak and quit before
+  moving to the next model. Do not background it.
+- If the app cannot find the sherpa binding, check that
+  `src/sherpa/lib/sherpa/` exists; `engine.tcl` adds it to `auto_path` on
+  demand.
+- `grep -c 'SEGMENT-END'` should equal the number of finalized segments.
+  `VOSK-MS:` lines are the authoritative decode times; a segment whose
+  text was empty or confidence-filtered may print `SEGMENT-END` without a
+  `VOSK-MS:` line.
+
+### 4. Fill this table
+
+Use the three `VOSK-MS:` values per model. `median` is the middle value;
+`RTF = median / 7000`.
+
+| Model | onnx files (int8?) | trial decode ms (3x) | median | RTF (=median/7000) | notes (dropped next segment? wrong tokens file?) |
 |---|---|---|---|---|---|
 | `sherpa-onnx-whisper-small.en` | encoder+decoder, int8 | TO-MEASURE | TO-MEASURE | TO-MEASURE | |
 | `sherpa-onnx-whisper-turbo` | encoder+decoder, int8 | TO-MEASURE | TO-MEASURE | TO-MEASURE | |
 | `sherpa-onnx-whisper-distil-large-v3` | encoder+decoder, int8 | TO-MEASURE | TO-MEASURE | TO-MEASURE | |
-| `sherpa-onnx-moonshine-tiny-en-int8` (baseline) | not installed here | TO-MEASURE | TO-MEASURE | TO-MEASURE | needs model install |
-| `sherpa-onnx-whisper-tiny.en` (baseline) | not installed here | TO-MEASURE | TO-MEASURE | TO-MEASURE | needs model install |
-| `sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8` (baseline) | not installed here | TO-MEASURE | TO-MEASURE | TO-MEASURE | needs model install |
+| `sherpa-onnx-whisper-tiny.en` (baseline) | encoder+decoder, int8 | TO-MEASURE | TO-MEASURE | TO-MEASURE | |
+| `sherpa-onnx-moonshine-tiny-en-int8` (baseline) | preprocess fp32; encode/decoders int8 | TO-MEASURE | TO-MEASURE | TO-MEASURE | |
+| `sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8` (baseline) | encoder+decoder+joiner, int8 | TO-MEASURE | TO-MEASURE | TO-MEASURE | |
 
 Watch for the failure modes called out in the plan: a dropped next segment
 (endpointing misfire) and a wrong tokens file (garbage or repeated tokens).
+Compare the `TEXT:` values in the log with the headless transcripts above;
+they should describe the same clip.
 
 ## Verification
 
@@ -154,6 +274,8 @@ Watch for the failure modes called out in the plan: a dropped next segment
   `Total 12 Passed 9 Skipped 3 Failed 0`. The 3 skips are the
   `sherpaReady`-gated `stt_contract` cases. Four audio test files exit
   early with `can't find package jbr::unix` in this environment; that is a
-  pre-existing local package gap, not a test failure (`Failed 0`).
-- `grep -c 'whisper' docs/whisper-bench-2026-11-28.md` returns 25, so all
-  three whisper rows plus context are present.
+  pre-existing local package gap (the app adds
+  `$HOME/lib/tcl8/site-tcl` to `::tcl::tm::path`, the test files do not),
+  not a test failure (`Failed 0`).
+- `grep -c 'whisper' docs/whisper-bench-2026-11-28.md` returns 31, so
+  all three whisper rows plus context are present.
