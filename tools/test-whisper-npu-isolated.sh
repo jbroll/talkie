@@ -50,7 +50,7 @@ for dev in NPU "HETERO:NPU,CPU" GPU; do
     rc=$?
     echo "$dev: rc=$rc"
     case "$dev" in
-        *NPU*) npu_rc=$rc ;;
+        *NPU*) [ "$rc" -gt "$npu_rc" ] && npu_rc=$rc ;;
     esac
 done
 
