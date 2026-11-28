@@ -1,0 +1,70 @@
+# genai_whisper_contract.test - end-to-end decode through the genai binding.
+# Feeds the real 26s test wav (44.1kHz, resampled in C to 16kHz) and checks
+# the known transcript. Skips cleanly when the model dir is absent.
+
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+lappend auto_path [file join $here .. genai lib]
+
+package require genai
+
+set model_dir [file normalize [file join $here .. .. models whisper-ov whisper-large-v3-turbo-int8-ov]]
+set wav_file [file normalize [file join $here .. .. test_audio voice-sample.wav]]
+
+testConstraint whisperReady [file isdirectory $model_dir]
+
+# Minimal RIFF reader: returns {pcm_bytes sample_rate}.
+proc read_wav_data {filename} {
+    set fp [open $filename rb]
+    set riff [read $fp 12]
+    binary scan $riff "a4 i a4" riff4 _ wave4
+    if {$riff4 ne "RIFF" || $wave4 ne "WAVE"} { close $fp; error "not a wav file" }
+    while {![eof $fp]} {
+        set h [read $fp 8]
+        if {[string length $h] < 8} break
+        binary scan $h "a4 i" id sz
+        if {$id eq "fmt "} {
+            set fmt [read $fp $sz]
+            binary scan $fmt "s s i i s s" _ _ rate _ _ _
+        } elseif {$id eq "data"} {
+            set data [read $fp $sz]
+        } else { seek $fp $sz current }
+    }
+    close $fp
+    return [list $data $rate]
+}
+
+test whisper-decode "26s 44.1k wav decodes with resample" -constraints whisperReady -body {
+    set h [genai::create_whisper -path $model_dir -rate 44100]
+    lassign [read_wav_data $wav_file] pcm rate
+    set chunk_bytes [expr {44100 * 2 / 2}]; # 0.5 s chunks like chunked capture
+    set n [string length $pcm]
+    for {set i 0} {$i < $n} {incr i $chunk_bytes} {
+        $h process [string range $pcm $i [expr {min($i + $chunk_bytes - 1, $n - 1)}]]
+    }
+    set r [$h final-result]
+    $h close
+    set ::whisper_text [dict get $r text]
+    expr {[string match {*sample voice recording*} $::whisper_text] && [string match {*SampleFiles.com*} $::whisper_text]}
+} -result 1
+
+test whisper-empty "empty buffer final is empty" -constraints whisperReady -body {
+    set h [genai::create_whisper -path $model_dir -rate 44100]
+    set r [$h final-result]
+    $h close
+    dict get $r text
+} -result {}
+
+test whisper-reset "reset clears the buffer" -constraints whisperReady -body {
+    set h [genai::create_whisper -path $model_dir -rate 44100]
+    lassign [read_wav_data $wav_file] pcm rate
+    $h process [string range $pcm 0 44099]
+    $h reset
+    set r [$h final-result]
+    $h close
+    dict get $r text
+} -result {}
+
+cleanupTests
