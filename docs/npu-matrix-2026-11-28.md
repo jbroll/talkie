@@ -269,3 +269,18 @@ Settings (`whisperov_devices`), so the GPU path works from a normal app
 launch as a fallback (verified: base.en 554 ms on head7 through the app
 path). VAD stays CPU-only; `ov::devices` (system OV 2026.0.0) reports
 `CPU NPU`.
+
+## Large-model follow-ups (2026-11-29)
+
+| Model | Size | CREATE | head7 | mid7 | cmd2 | full26 | sil2 |
+|---|---|---|---|---|---|---|---|
+| `distil-large-v3-int8-ov` | ~800M | 149 s | 2024 | 1575 | 1471 | 1911 | 1457 |
+| `whisper-large-v3-int8-ov` | ~1.6G | 100 s | FAIL | FAIL | FAIL | FAIL | FAIL |
+
+Transcripts correct where decoding ran. `distil-large-v3` is rejected: its
+32-layer encoder dominates on the NPU, landing at turbo-class speed with no
+advantage over `small.en` (949 ms) or `base.en` (381 ms). `large-v3` compiles
+but every generate fails with `ZE_RESULT_ERROR_UNINITIALIZED` (driver is not
+initialized) — the full 32-layer decoder state does not fit NPU device
+memory. NPU health confirmed by a passing turbo control in the same session.
+Default stays `whisper-base.en-int8-ov`.
