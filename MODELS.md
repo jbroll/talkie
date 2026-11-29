@@ -1,7 +1,8 @@
 # Speech Models
 
-Talkie has two in-process engines: **vosk** (Kaldi, streaming) and **sherpa-onnx**
-(auto-detects the model kind).
+Talkie has three in-process engines: **vosk** (Kaldi, streaming),
+**sherpa-onnx** (auto-detects the model kind), and **whisper-ov** (OpenVINO
+GenAI, CPU or NPU).
 
 Put models under `models/<engine>/`. For `sherpa-onnx`, drop **any** supported model
 directory into `models/sherpa-onnx/` — they all appear together in the Settings →
@@ -50,7 +51,13 @@ heavily on `sherpa_num_threads` (2→4 threads ≈ 3.6× faster).
 
 ## whisper-ov (OpenVINO GenAI, in-process)
 
-Select `whisper-ov` in Settings → Speech Engine. Model dir `models/whisper-ov/whisper-large-v3-turbo-int8-ov` (OpenVINO IR, from `OpenVINO/whisper-large-v3-turbo-int8-ov` on HF). Batch engine: buffers the utterance, decodes once at end-of-speech (~8.5 s per 26 s audio on CPU, RTF ~0.3).
+Select `whisper-ov` in Settings → Speech Engine. The default model is
+`models/whisper-ov/whisper-base.en-int8-ov` (OpenVINO IR, from
+`OpenVINO/whisper-base.en-int8-ov` on HF): on the NPU it decodes the 7 s head
+clip in ~0.38 s and the full 26 s clip in ~0.56 s. Batch engine: buffers the
+utterance, decodes once at end-of-speech. Set `whisperov_device = NPU` to use
+the NPU; CPU remains the fallback. `whisper-large-v3-turbo-int8-ov` stays
+available as a multilingual opt-in (NPU: ~2.2 s for 26 s audio; CPU ~8.5 s).
 
 One-time environment setup (the critcl binding links the pip wheels):
 
@@ -71,5 +78,7 @@ cd src/genai && make
 - ALL-CAPS engines (Vosk, streaming Zipformer) are lowercased by Talkie so sentence
   capitalization applies. Parakeet/Moonshine/Whisper/Canary emit proper case+punctuation
   and are left as-is.
-- STT always runs on **CPU** — the prebuilt sherpa-onnx library has no Intel-NPU ASR
-  path. (The VAD "Device" CPU/NPU option is for **Silero VAD only**.)
+- sherpa-onnx STT runs on **CPU** — the prebuilt sherpa-onnx library has no
+  Intel-NPU ASR path. `whisper-ov` is the exception: its OpenVINO GenAI binding
+  runs on the NPU (`whisperov_device = NPU`), with CPU as fallback. The VAD
+  "Device" CPU/NPU option applies to **Silero VAD only**.

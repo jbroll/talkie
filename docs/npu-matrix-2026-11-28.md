@@ -232,3 +232,35 @@ hallucinate (typically "you"), which VAD gating in the app discards.
 Conclusion: `whisper-base.en-int8-ov` (81M, 8 s create, 381 ms for the 7 s
 head clip) beats the 600 ms adopt target and is the default whisper-ov model;
 `whisper-large-v3-turbo-int8-ov` remains available as an opt-in.
+
+## English-only (`.en-*`) model kwargs fix
+
+The GenAI binding previously always passed `language` and `task` to
+`WhisperPipeline::generate`. English-only models — directories matching
+`*.en-*`, such as `whisper-base.en-int8-ov` — have no `<|en|>` /
+`<|transcribe|>` tokens, so those kwargs produced wrong or empty output.
+
+`src/genai/genai.tcl` now omits each kwarg when it is empty (`""`), and
+`src/genai/genai_procs.tcl` auto-clears both for model directories matching
+`*.en-*`. Multilingual models keep the existing defaults (`en`, `transcribe`).
+This is why the `.en` models in the matrix above decode correctly.
+
+## GPU experiment (2026-11-28)
+
+Intel compute-runtime `26.40.40196.8` + IGC `2.42.6` debs were extracted
+without root (`ar x` + `tar --zstd`) into `~/pkg/intel-gpu/root`, then OpenCL was
+pointed at the extracted ICD. The GPU enumerates only after `OCL_ICD_VENDORS`
+points at the corrected `intel.icd`; the system-installed ICD is not used.
+
+| Model | Clip | NPU (ms) | GPU (ms) |
+|---|---|---|---|
+| `whisper-base.en-int8-ov` | head7 | 381 | 368 |
+| | cmd2 | 278 | 566 |
+| | full26 | 562 | 843 |
+| `whisper-tiny.en-int8-ov` | head7 | 236 | 215 |
+| | cmd2 | 73 | 130 |
+| | full26 | 340 | 868 |
+
+Verdict: stay on the NPU. GPU is equal-or-worse — within noise on the shortest
+clip, clearly slower on the longer ones — and needs an extra stack: both
+`LD_LIBRARY_PATH` and `OCL_ICD_VENDORS` must point at the extracted runtime.

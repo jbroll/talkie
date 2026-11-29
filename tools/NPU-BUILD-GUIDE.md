@@ -1,6 +1,6 @@
 # OpenVINO NPU Build Guide (Intel Core Ultra)
 
-This document describes building OpenVINO with NPU support using the PLUGIN compiler architecture, which separates the MLIR compiler from the NPU driver.
+This document describes building OpenVINO with NPU support using the PLUGIN compiler architecture, which separates the MLIR compiler from the NPU driver. The verified driver target is linux-npu-driver **v1.39.1** (Level Zero **1.34.0**).
 
 ## Architecture Overview
 
@@ -99,12 +99,14 @@ git submodule update --init --recursive
 # NPU Driver (for Level Zero interface)
 cd ~/pkg
 git clone https://github.com/intel/linux-npu-driver.git
+git -C linux-npu-driver checkout v1.39.1
 ```
 
 ### 2. Build linux-npu-driver (Without Compiler)
 
 ```bash
 cd ~/pkg/linux-npu-driver
+git checkout v1.39.1
 mkdir -p build && cd build
 
 cmake .. \
@@ -115,7 +117,29 @@ cmake .. \
 ninja
 ```
 
-**Output:** `lib/libze_intel_npu.so` (~25MB)
+The CMake defaults pull Level Zero **1.34.0** through `FetchContent`; no
+separate Level Zero install is required. The same defaults build validation
+ON and compiler OFF.
+
+**Output:** `lib/libze_intel_npu.so` (~25MB), plus the fetched Level Zero
+loader.
+
+**Compiler libraries must sit next to the UMD.** In PLUGIN mode the OpenVINO
+NPU compiler is not built here, but the plugin still loads
+`libopenvino_intel_npu_compiler.so` and
+`libopenvino_intel_npu_compiler_loader.so` beside `libze_intel_npu.so`. If
+they are missing, `ZE_INTEL_NPU_LOGLEVEL=INFO` logs
+`Failed to load driver compiler`, and compile attempts fail with
+`ZE_RESULT_ERROR_UNSUPPORTED_FEATURE` or crash. Copy the pair from the same
+OpenVINO 2026.4.x tree that supplies the runtime:
+
+```bash
+cp ~/pkg/ov-genai-venv/lib/python3*/site-packages/openvino/libs/libopenvino_intel_npu_compiler{,_loader}.so \
+    ~/pkg/linux-npu-driver/build/lib/
+```
+
+`NPU_COMPILER_VERSION` should then report a non-zero value (`524293` on the
+verified host; `0` means the compiler was not loaded).
 
 ### 3. Extract NPU Compiler Source
 
@@ -256,6 +280,7 @@ benchmark_app -m model_npu.blob -d NPU
 |-------|-------|----------|
 | `libnpu_mlir_compiler.so not found` | Library not in LD_LIBRARY_PATH | Set LD_LIBRARY_PATH correctly |
 | `ZE_RESULT_ERROR_UNSUPPORTED_FEATURE` | Using DRIVER compiler without driver compiler | Set `NPU_COMPILER_TYPE=PLUGIN` |
+| `Failed to load driver compiler` | `libopenvino_intel_npu_compiler{,_loader}.so` missing next to `libze_intel_npu.so` | Copy both from the OpenVINO 2026.4.x tree (see step 2) |
 | `libze_intel_npu.so not found` | Driver library missing | Add driver lib path to LD_LIBRARY_PATH |
 | `/dev/accel0 permission denied` | No access to NPU device | Add user to appropriate group or use udev rules |
 
@@ -282,6 +307,41 @@ benchmark_app -m model_npu.blob -d NPU
 - Subsequent inferences run at full speed
 - Use model caching or pre-compilation for production deployments
 - NPU excels at transformer and CNN inference workloads
+
+## GPU stack (comparison only)
+
+The GPU path was measured and rejected: on the same whisper-ov models it is
+equal-or-slower than the NPU and needs an extra runtime stack. It is documented
+here only so the experiment can be reproduced. The verified combination is
+Intel compute-runtime `26.40.40196.8` with IGC `2.42.6`:
+
+| Deb | Version | Source |
+|---|---|---|
+| `intel-opencl-icd_26.40.40196.8-0_amd64.deb` | 26.40.40196.8 | <https://github.com/intel/compute-runtime/releases> |
+| `libze-intel-gpu1_26.40.40196.8-0_amd64.deb` | 26.40.40196.8 | <https://github.com/intel/compute-runtime/releases> |
+| `intel-ocloc_26.40.40196.8-0_amd64.deb` | 26.40.40196.8 | <https://github.com/intel/compute-runtime/releases> |
+| `libigdgmm12_22.10.2_amd64.deb` | 22.10.2 | <https://github.com/intel/gmmlib/releases> |
+| `intel-igc-core-2_2.42.6+23070_amd64.deb` | 2.42.6 | <https://github.com/intel/intel-graphics-compiler/releases> |
+| `intel-igc-opencl-2_2.42.6+23070_amd64.deb` | 2.42.6 | <https://github.com/intel/intel-graphics-compiler/releases> |
+
+Extract without root (`ar` + `unzstd`) into a prefix:
+
+```bash
+mkdir -p ~/pkg/intel-gpu/root && cd ~/pkg/intel-gpu
+for d in debs/*.deb; do
+    ar x "$d" --output=tmp
+    tar --zstd -xf tmp/data.tar.zst -C root
+    rm -rf tmp
+done
+```
+
+The GPU enumerates only when `OCL_ICD_VENDORS` points at the extracted
+`intel.icd`. The ICD must name the extracted `libigdrcl.so` by absolute path:
+
+```bash
+export LD_LIBRARY_PATH=~/pkg/intel-gpu/root/usr/local/lib:~/pkg/intel-gpu/root/usr/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH
+export OCL_ICD_VENDORS=~/pkg/intel-gpu/icd
+```
 
 ## References
 

@@ -16,7 +16,7 @@ The application monitors microphone input, performs voice activity detection, tr
 - Multiple speech recognition engines:
   - **Vosk** (Kaldi, streaming, in-process)
   - **sherpa-onnx** (in-process) — one engine that auto-detects the model kind and runs streaming Zipformer, offline Parakeet (TDT & CTC), Moonshine, Whisper, SenseVoice, and NVIDIA Canary
-  - **whisper-ov** (in-process) — OpenVINO GenAI WhisperPipeline on CPU; batch transcription of OpenVINO IR Whisper models
+  - **whisper-ov** (in-process) — OpenVINO GenAI WhisperPipeline on CPU or NPU; batch transcription of OpenVINO IR Whisper models (default model `whisper-base.en-int8-ov`)
 
   All engines run in-process (critcl); there is no external/Python engine.
 - Voice activity detection: energy threshold or **Silero VAD** (OpenVINO, CPU/NPU)
@@ -54,6 +54,7 @@ src/
 ├── audio/              # Audio energy calculation critcl bindings
 ├── vosk/               # Vosk critcl bindings
 ├── sherpa/             # sherpa-onnx critcl bindings (online + offline recognizers)
+├── genai/              # OpenVINO GenAI whisper-ov critcl bindings
 ├── ov/                 # OpenVINO inference bindings (for Silero VAD)
 ├── uinput/             # uinput critcl bindings
 └── tests/              # Test suite (tcltest)
@@ -141,7 +142,7 @@ Within `sherpa-onnx`, behavior is model-driven: the engine inspects the director
 ### Tcl Packages
 - Tk, Thread, json
 - jbr::unix, jbr::filewatch, jbr::pipe (used by textproc)
-- pa, audio, uinput, vosk, sherpa, ov (critcl)
+- pa, audio, uinput, vosk, sherpa, ov, genai (critcl)
 
 ### Speech Engine Models
 Place under the `models/` directory:
@@ -249,9 +250,10 @@ Configuration file: `$XDG_CONFIG_HOME/talkie.conf` or `~/.talkie.conf` (JSON, au
 
 ### Key Parameters
 
-- **speech_engine**: `"vosk"` or `"sherpa-onnx"`.
+- **speech_engine**: `"vosk"`, `"sherpa-onnx"`, or `"whisper-ov"`.
 - **sherpa_modelfile**: model directory under `models/sherpa-onnx/`; the kind (streaming/offline/CTC/whisper/...) is auto-detected.
 - **sherpa_num_threads**: CPU threads for sherpa inference (default 4). Strongly affects offline decode latency on multi-core machines.
+- **whisperov_modelfile** / **whisperov_device**: whisper-ov model directory (default `whisper-base.en-int8-ov`) and `CPU`/`NPU` device.
 - **vad_engine**: `"threshold"` (energy) or `"silero"`. **vad_device**: `CPU`/`NPU` (Silero only). **vad_threshold** / **vad_end_threshold**: Silero Schmitt-trigger thresholds.
 - **audio_threshold**: energy-VAD threshold. **silence_seconds**: silence before finalizing. **partial_stable_seconds**: finalize a segment when a non-empty partial stays unchanged this long (external-endpoint engines; `<= 0` disables).
 - **confidence_threshold**: utterance-level confidence filter (Vosk provides it; models without confidence pass through).
@@ -280,6 +282,7 @@ Talkie logs to `~/.config/talkie/feedback.jsonl` (JSON Lines) for analysis.
 - **Streaming Zipformer**: real-time partials, no post-speech wait.
 - **Moonshine tiny.en**: ~0.18s to decode a ~7s utterance (RTF ~0.03); excellent English quality.
 - **Parakeet TDT 0.6B**: ~0.6s for a ~7s utterance at 4 threads (RTF ~0.09); highest English accuracy.
+- **whisper-ov base.en on NPU**: ~0.38s for a ~7s utterance, ~0.56s for 26s; multilingual turbo-int8 opt-in ~2.2s for 26s.
 - Offline decode scales with utterance length and `sherpa_num_threads`.
 
 ## Development
@@ -316,8 +319,8 @@ List devices and update the config: `pactl list sources short` (PulseAudio).
 ### Speech Engine Model Not Found
 Verify the model directory in the config matches an actual directory under `models/`. A failed engine no longer crashes startup — the GUI comes up with a warning so you can pick a working engine in Settings.
 
-### sherpa-onnx model runs on CPU only
-The prebuilt sherpa-onnx library exposes CPU/CUDA/CoreML, not an Intel-NPU path for ASR. The VAD "Device" (CPU/NPU) option applies to **Silero VAD only**, not the STT model.
+### Which engines can use the NPU?
+`sherpa-onnx` and `vosk` run on the CPU: the prebuilt sherpa-onnx library exposes CPU/CUDA/CoreML, not an Intel-NPU ASR path. `whisper-ov` can run on the NPU (`whisperov_device = NPU`). The VAD "Device" (CPU/NPU) option applies to **Silero VAD only**.
 
 ## License
 
