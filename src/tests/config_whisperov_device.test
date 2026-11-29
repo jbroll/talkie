@@ -33,7 +33,7 @@ test whisperov-device-ui "build_config_spec shows Device for whisper-ov" -constr
     set ::config(speech_engine) whisper-ov
     set spec [build_config_spec]
     list [expr {[string first whisperov_device $spec] >= 0}] $::whisperov_devices
-} -result {1 {CPU NPU}}
+} -result {1 {CPU NPU GPU}}
 
 test whisperov-device-trace "changing whisperov_device hot-swaps the engine" -body {
     config_trace
