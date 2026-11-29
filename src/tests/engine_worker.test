@@ -1,0 +1,329 @@
+#!/usr/bin/env tclsh
+# engine_worker.test - processing-worker logic extracted from src/engine.tcl.
+#
+# The worker script string is evaluated in-process with a mock Thread package,
+# so no real threads, native STT engine, or audio stream is needed. STT is a
+# plain Tcl proc satisfying the stt:: contract; audio::energy is a stub.
+
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+lappend auto_path [file join $here mocks thread]
+lappend auto_path [file join $::env(HOME) .local lib tcllib2.0]
+package require Thread
+source [file join $here .. engine.tcl]
+source [file join $here .. finalization.tcl]
+source [file join $here .. stt.tcl]
+
+eval $::engine::processing_worker_script
+
+# --- seams ---------------------------------------------------------------
+
+namespace eval ::audio {
+    variable test_energy 0.0
+}
+proc ::audio::energy {data format} { return $::audio::test_energy }
+proc ::audio::display_partial {text} { lappend ::displayed_partials $text }
+
+# A recognizer handle: a Tcl command returning contract-shaped dicts.
+set ::mock_partial ""
+set ::mock_final "hello there"
+set ::mock_reset_calls 0
+set ::mock_close_calls 0
+
+proc mock_stt {method args} {
+    switch -- $method {
+        process      { return [list partial $::mock_partial endpoint 0] }
+        final-result { return [list text $::mock_final] }
+        reset        { incr ::mock_reset_calls; return }
+        close        { incr ::mock_close_calls; return }
+    }
+}
+
+# Capture writes to stderr (the worker logs diagnostics there) so test output
+# stays clean. Returns the script's result through ::captured_result.
+proc capture_stderr {script} {
+    rename ::puts ::capture_puts_orig
+    set ::captured_stderr ""
+    proc ::puts {args} {
+        if {[lindex $args 0] eq "stderr"} {
+            append ::captured_stderr [lindex $args 1] "\n"
+        } else {
+            uplevel 1 [list ::capture_puts_orig {*}$args]
+        }
+    }
+    try {
+        set ::captured_result [uplevel 1 $script]
+    } finally {
+        rename ::puts {}
+        rename ::capture_puts_orig ::puts
+    }
+    return $::captured_stderr
+}
+
+proc worker_reset {} {
+    array unset ::processing::worker::config
+    array set ::processing::worker::config {
+        audio_threshold            5.0
+        spike_suppression_seconds  10.0
+        silence_seconds            0.15
+        partial_stable_seconds     0.6
+        min_duration               0.0
+        audio_chunk_seconds        0.1
+        lookback_seconds           0.5
+    }
+    foreach {var value} {
+        last_speech_time        0
+        last_is_speech_ms       0
+        last_segment_end_ms     0
+        consecutive_speech      0
+        last_vad_prob           -1.0
+        transcribing            0
+        audio_buffer_list       {}
+        this_speech_time        0
+        last_ui_update_time     0
+        backlog_skip_count      0
+        last_partial_text       {}
+        last_partial_change_ms  0
+        last_callback_time      0
+        last_audiolevel         0.0
+        level_change_count      0
+        main_tid                main
+        output_tid              output
+        self_endpoint           0
+        stt_handle              {}
+        recognizer              {}
+        engine_name             mock
+        engine_type             critcl
+    } {
+        set ::processing::worker::$var $value
+    }
+    set ::audio::test_energy 0.0
+    set ::mock_partial ""
+    set ::mock_final "hello there"
+    set ::mock_reset_calls 0
+    set ::mock_close_calls 0
+    ::thread::clear_calls
+}
+
+# --- VAD dispatch: energy-threshold path ---------------------------------
+
+test engine-vad-below-threshold "energy below audio_threshold is not speech" -setup {
+    worker_reset
+} -body {
+    ::processing::worker::is_speech 1.0 ""
+} -result 0
+
+test engine-vad-three-consecutive "three consecutive samples start a segment" -setup {
+    worker_reset
+} -body {
+    list [::processing::worker::is_speech 6.0 ""] \
+         [::processing::worker::is_speech 6.0 ""] \
+         [::processing::worker::is_speech 6.0 ""] \
+         $::processing::worker::last_vad_prob
+} -result {0 0 1 -1.0}
+
+test engine-vad-continues-in-segment "one sample continues an active segment" -setup {
+    worker_reset
+    ::processing::worker::is_speech 6.0 ""
+    ::processing::worker::is_speech 6.0 ""
+    ::processing::worker::is_speech 6.0 ""
+    set ::processing::worker::last_speech_time 1
+} -body {
+    list [::processing::worker::is_speech 0.0 ""] \
+         [::processing::worker::is_speech 6.0 ""]
+} -result {0 1}
+
+test engine-vad-strict-threshold "threshold comparison is strict (equal is silent)" -setup {
+    worker_reset
+    set ::processing::worker::last_speech_time 1
+} -body {
+    list [::processing::worker::is_speech 5.0 ""] \
+         [::processing::worker::is_speech 5.01 ""]
+} -result {0 1}
+
+test engine-vad-silero-config-empty-data "silero configured but no data uses energy path" -setup {
+    worker_reset
+    set ::processing::worker::config(vad_engine) silero
+    set ::processing::worker::last_speech_time 1
+} -body {
+    list [::processing::worker::is_speech 6.0 ""] $::processing::worker::last_vad_prob
+} -result {1 -1.0}
+
+test engine-vad-spike-suppression "a spike shortly after a segment ends is suppressed" -setup {
+    worker_reset
+    set ::processing::worker::last_is_speech_ms [clock milliseconds]
+} -body {
+    # First call records the segment end, then three highs inside the
+    # suppression window must not start a new segment.
+    set first [::processing::worker::is_speech 6.0 ""]
+    set rest [list [::processing::worker::is_speech 6.0 ""] \
+                   [::processing::worker::is_speech 6.0 ""]]
+    # Move the segment end outside the window: the same run now fires.
+    set ::processing::worker::last_segment_end_ms [expr {[clock milliseconds] - 11000}]
+    set ::processing::worker::consecutive_speech 0
+    set after [list [::processing::worker::is_speech 6.0 ""] \
+                    [::processing::worker::is_speech 6.0 ""] \
+                    [::processing::worker::is_speech 6.0 ""]]
+    list $first $rest $after
+} -result {0 {0 0} {0 0 1}}
+
+# --- worker state --------------------------------------------------------
+
+test engine-worker-set-transcribing-true "set_transcribing 1 clears backlog only" -setup {
+    worker_reset
+    set ::processing::worker::last_speech_time 7
+    set ::processing::worker::audio_buffer_list {a b}
+    set ::processing::worker::backlog_skip_count 9
+} -body {
+    ::processing::worker::set_transcribing 1
+    list $::processing::worker::transcribing \
+         $::processing::worker::backlog_skip_count \
+         $::processing::worker::last_speech_time \
+         $::processing::worker::audio_buffer_list
+} -result {1 0 7 {a b}}
+
+test engine-worker-set-transcribing-false "set_transcribing 0 clears segment and resets recognizer" -setup {
+    worker_reset
+    set ::processing::worker::stt_handle mock_stt
+    set ::processing::worker::transcribing 1
+    set ::processing::worker::last_speech_time 7
+    set ::processing::worker::audio_buffer_list {a b}
+    set ::processing::worker::backlog_skip_count 9
+} -body {
+    ::processing::worker::set_transcribing 0
+    list $::processing::worker::transcribing \
+         $::processing::worker::last_speech_time \
+         $::processing::worker::audio_buffer_list \
+         $::processing::worker::backlog_skip_count \
+         $::mock_reset_calls
+} -result {0 0 {} 0 1}
+
+test engine-worker-reset "reset clears segment state and resets the recognizer" -setup {
+    worker_reset
+    set ::processing::worker::stt_handle mock_stt
+    set ::processing::worker::last_speech_time 7
+    set ::processing::worker::audio_buffer_list {a b}
+    set ::processing::worker::backlog_skip_count 9
+} -body {
+    ::processing::worker::reset
+    list $::processing::worker::last_speech_time \
+         $::processing::worker::audio_buffer_list \
+         $::processing::worker::backlog_skip_count \
+         $::mock_reset_calls
+} -result {0 {} 0 1}
+
+test engine-worker-update-config "update_config stores an ordinary key" -setup {
+    worker_reset
+} -body {
+    ::processing::worker::update_config audio_threshold 9.5
+    set ::processing::worker::config(audio_threshold)
+} -result 9.5
+
+test engine-worker-update-vad-threshold "update_config propagates vad_threshold to Silero" -setup {
+    worker_reset
+    set ::fake_vad [expr {![namespace exists ::vad::silero]}]
+    if {$::fake_vad} {
+        namespace eval ::vad::silero {
+            variable initialized 1
+            variable threshold 0.5
+        }
+    }
+} -body {
+    ::processing::worker::update_config vad_threshold 0.72
+    set ::vad::silero::threshold
+} -cleanup {
+    if {$::fake_vad} { catch {namespace delete ::vad::silero} }
+} -result 0.72
+
+test engine-worker-health-status "get_health_status returns and resets the change counter" -setup {
+    worker_reset
+    set ::processing::worker::last_callback_time 123
+    set ::processing::worker::level_change_count 5
+} -body {
+    set status [::processing::worker::get_health_status]
+    list [dict get $status last_callback_time] \
+         [dict get $status level_change_count] \
+         $::processing::worker::level_change_count
+} -result {123 5 0}
+
+test engine-worker-close "close destroys the recognizer handle" -setup {
+    worker_reset
+    set ::processing::worker::stt_handle mock_stt
+} -body {
+    ::processing::worker::close
+    set ::mock_close_calls
+} -result 1
+
+# --- backlog detection ---------------------------------------------------
+
+test engine-worker-backlog-skips-stale "stale chunks increment backlog and skip processing" -setup {
+    worker_reset
+    set ::processing::worker::stt_handle mock_stt
+} -body {
+    capture_stderr {::processing::worker::process_audio 0 chunk [expr {[clock milliseconds] - 1000}]}
+    list $::processing::worker::backlog_skip_count [llength [::thread::calls]]
+} -result {1 0}
+
+test engine-worker-backlog-clears "a fresh chunk clears the backlog counter" -setup {
+    worker_reset
+    set ::processing::worker::stt_handle mock_stt
+} -body {
+    set stale [expr {[clock milliseconds] - 1000}]
+    capture_stderr {::processing::worker::process_audio 0 c1 $stale}
+    capture_stderr {::processing::worker::process_audio 0 c2 $stale}
+    set before $::processing::worker::backlog_skip_count
+    set log [capture_stderr {::processing::worker::process_audio 0 c3 [clock milliseconds]}]
+    list $before $::processing::worker::backlog_skip_count \
+         [string match "*BACKLOG-CLEARED*" $log]
+} -result {2 0 1}
+
+# --- chunk / audio flow --------------------------------------------------
+
+test engine-worker-process-chunk "process_chunk forwards a lowercased ALL-CAPS partial" -setup {
+    worker_reset
+    set ::processing::worker::stt_handle mock_stt
+    set ::mock_partial "HELLO"
+} -body {
+    set r [::processing::worker::process_chunk chunk]
+    set calls [::thread::calls]
+    list [dict get $r partial] [dict get $r endpoint] \
+         [llength $calls] [dict get [lindex $calls 0] script]
+} -result {HELLO 0 1 {::audio::display_partial hello}}
+
+test engine-worker-process-chunk-error "process_chunk survives a recognizer error" -setup {
+    worker_reset
+    set ::processing::worker::stt_handle broken_stt
+    proc broken_stt {method args} { error "boom" }
+} -body {
+    capture_stderr {set ::captured_result [::processing::worker::process_chunk chunk]}
+    list [dict get $::captured_result partial] \
+         [dict get $::captured_result endpoint] \
+         [string match "*Processing worker process error*boom*" $::captured_stderr]
+} -result {{} 0 1}
+
+test engine-worker-process-audio-flow "speech then silence finalizes and forwards the transcript" -setup {
+    worker_reset
+    set ::processing::worker::transcribing 1
+    set ::processing::worker::stt_handle mock_stt
+    set ::processing::worker::recognizer mock_stt
+} -body {
+    set ::audio::test_energy 10.0
+    foreach ts {0.0 0.1 0.2 0.3} {
+        capture_stderr [list ::processing::worker::process_audio $ts chunk]
+    }
+    set ::audio::test_energy 0.0
+    foreach ts {0.4 0.5} {
+        capture_stderr [list ::processing::worker::process_audio $ts chunk]
+    }
+    set out {}
+    foreach call [::thread::calls] {
+        if {[dict get $call tid] eq "output"} {
+            lappend out [dict get $call script]
+        }
+    }
+    list [llength $out] [string match "*submit_final*hello there*" [lindex $out 0]]
+} -result {1 1}
+
+cleanupTests

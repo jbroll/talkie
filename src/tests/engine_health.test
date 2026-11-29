@@ -1,0 +1,215 @@
+#!/usr/bin/env tclsh
+# engine_health.test - frozen-audio-stream detection in src/engine.tcl.
+#
+# The worker boundary is stubbed (::worker::exists / ::worker::send) and xset
+# is replaced by a fake on PATH, so the real health logic runs without a
+# Thread extension, a PortAudio stream, or an X server.
+
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+lappend auto_path [file join $here mocks thread]
+package require Thread
+source [file join $here .. engine.tcl]
+
+# Stub the worker boundary check_stream_health talks to, keeping the originals
+# so the shared interpreter is left as we found it.
+rename ::worker::exists ::worker_exists_orig
+rename ::worker::send ::worker_send_orig
+proc ::worker::exists {name} { return $::test_worker_exists }
+proc ::worker::send {name script} { return $::test_worker_status }
+
+# The restart action lives in audio.tcl; record it instead of touching audio.
+namespace eval ::audio { variable restarts 0 }
+proc ::audio::restart_audio_stream {} { incr ::audio::restarts }
+
+# Fake xset: prints whatever file $TALKIE_XSET_OUTPUT names, or fails when
+# $TALKIE_XSET_FAIL is set. This exercises the real monitors_sleeping proc.
+set bindir [file join /tmp/opencode "talkie-engine-health-[pid]"]
+file mkdir $bindir
+set xset [file join $bindir xset]
+set f [open $xset w]
+puts $f {#!/bin/sh
+if [ -n "$TALKIE_XSET_FAIL" ]; then exit 1; fi
+cat "$TALKIE_XSET_OUTPUT"}
+close $f
+file attributes $xset -permissions 0755
+
+set ::xset_on [file join $bindir on]
+set ::xset_off [file join $bindir off]
+set ::xset_standby [file join $bindir standby]
+foreach {path text} [list \
+        $::xset_on "Monitor is On\n" \
+        $::xset_off "Monitor is Off\n" \
+        $::xset_standby "Monitor is Standby\n"] {
+    set f [open $path w]
+    puts -nonewline $f $text
+    close $f
+}
+
+set ::saved_path $::env(PATH)
+set ::env(PATH) "$bindir:$::env(PATH)"
+
+# Capture stderr diagnostics so the frozen-stream message does not leak.
+proc capture_stderr {script} {
+    rename ::puts ::capture_puts_orig
+    set ::captured_stderr ""
+    proc ::puts {args} {
+        if {[lindex $args 0] eq "stderr"} {
+            append ::captured_stderr [lindex $args 1] "\n"
+        } else {
+            uplevel 1 [list ::capture_puts_orig {*}$args]
+        }
+    }
+    try {
+        set ::captured_result [uplevel 1 $script]
+    } finally {
+        rename ::puts {}
+        rename ::capture_puts_orig ::puts
+    }
+    return $::captured_stderr
+}
+
+proc health_reset {} {
+    ::engine::stop_health_monitoring
+    set ::audio::restarts 0
+    set ::test_worker_exists 1
+    set ::test_worker_status [list last_callback_time 0 level_change_count 0]
+    set ::env(TALKIE_XSET_OUTPUT) $::xset_on
+    unset -nocomplain ::env(TALKIE_XSET_FAIL)
+}
+
+test engine-health-monitors-awake "monitors_sleeping is 0 when xset reports On" -setup {
+    health_reset
+} -body {
+    ::engine::monitors_sleeping
+} -result 0
+
+test engine-health-monitors-off "monitors_sleeping is 1 when xset reports Off" -setup {
+    health_reset
+    set ::env(TALKIE_XSET_OUTPUT) $::xset_off
+} -body {
+    ::engine::monitors_sleeping
+} -result 1
+
+test engine-health-monitors-standby "monitors_sleeping is 1 when xset reports Standby" -setup {
+    health_reset
+    set ::env(TALKIE_XSET_OUTPUT) $::xset_standby
+} -body {
+    ::engine::monitors_sleeping
+} -result 1
+
+test engine-health-monitors-xset-error "monitors_sleeping assumes awake when xset fails" -setup {
+    health_reset
+    set ::env(TALKIE_XSET_FAIL) 1
+} -body {
+    ::engine::monitors_sleeping
+} -result 0
+
+test engine-health-start-schedules "start_health_monitoring schedules a check" -setup {
+    health_reset
+} -body {
+    ::engine::start_health_monitoring
+    list [expr {$::engine::health_timer ne ""}] \
+         [expr {$::engine::health_timer in [after info]}]
+} -cleanup {
+    ::engine::stop_health_monitoring
+} -result {1 1}
+
+test engine-health-start-replaces "start_health_monitoring replaces an existing timer" -setup {
+    health_reset
+} -body {
+    ::engine::start_health_monitoring
+    set first $::engine::health_timer
+    ::engine::start_health_monitoring
+    set second $::engine::health_timer
+    list [expr {$first ne $second}] [expr {$first in [after info]}]
+} -cleanup {
+    ::engine::stop_health_monitoring
+} -result {1 0}
+
+test engine-health-stop-clears "stop_health_monitoring cancels the timer" -setup {
+    health_reset
+    ::engine::start_health_monitoring
+} -body {
+    set id $::engine::health_timer
+    ::engine::stop_health_monitoring
+    list $::engine::health_timer [expr {$id in [after info]}]
+} -result {{} 0}
+
+test engine-health-no-worker "missing processing worker reschedules without restart" -setup {
+    health_reset
+    set ::test_worker_exists 0
+} -body {
+    ::engine::check_stream_health
+    list $::audio::restarts [expr {$::engine::health_timer ne ""}]
+} -cleanup {
+    ::engine::stop_health_monitoring
+} -result {0 1}
+
+test engine-health-frozen-restarts "frozen stream (old callback, few changes) restarts audio" -setup {
+    health_reset
+    set ::test_worker_status [list last_callback_time [expr {[clock seconds] - 40}] \
+                                   level_change_count 1]
+} -body {
+    set log [capture_stderr {::engine::check_stream_health}]
+    list $::audio::restarts [expr {$::engine::health_timer ne ""}] \
+         [string match "*frozen*restarting*" $log]
+} -cleanup {
+    ::engine::stop_health_monitoring
+} -result {1 1 1}
+
+test engine-health-frozen-sleeping "frozen stream is not restarted while monitors sleep" -setup {
+    health_reset
+    set ::env(TALKIE_XSET_OUTPUT) $::xset_off
+    set ::test_worker_status [list last_callback_time [expr {[clock seconds] - 40}] \
+                                   level_change_count 1]
+} -body {
+    ::engine::check_stream_health
+    set ::audio::restarts
+} -cleanup {
+    ::engine::stop_health_monitoring
+} -result 0
+
+test engine-health-healthy "recent callback with many changes does not restart" -setup {
+    health_reset
+    set ::test_worker_status [list last_callback_time [expr {[clock seconds] - 5}] \
+                                   level_change_count 10]
+} -body {
+    ::engine::check_stream_health
+    set ::audio::restarts
+} -cleanup {
+    ::engine::stop_health_monitoring
+} -result 0
+
+test engine-health-zero-last-time "last_callback_time 0 is treated as not-yet-started" -setup {
+    health_reset
+    set ::test_worker_status [list last_callback_time 0 level_change_count 0]
+} -body {
+    ::engine::check_stream_health
+    set ::audio::restarts
+} -cleanup {
+    ::engine::stop_health_monitoring
+} -result 0
+
+test engine-health-enough-changes "old callback with >=3 changes is not frozen" -setup {
+    health_reset
+    set ::test_worker_status [list last_callback_time [expr {[clock seconds] - 40}] \
+                                   level_change_count 3]
+} -body {
+    ::engine::check_stream_health
+    set ::audio::restarts
+} -cleanup {
+    ::engine::stop_health_monitoring
+} -result 0
+
+::engine::stop_health_monitoring
+set ::env(PATH) $::saved_path
+file delete -force $bindir
+rename ::worker::exists {}
+rename ::worker::send {}
+rename ::worker_exists_orig ::worker::exists
+rename ::worker_send_orig ::worker::send
+
+cleanupTests
