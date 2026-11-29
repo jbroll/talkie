@@ -284,3 +284,35 @@ but every generate fails with `ZE_RESULT_ERROR_UNINITIALIZED` (driver is not
 initialized) — the full 32-layer decoder state does not fit NPU device
 memory. NPU health confirmed by a passing turbo control in the same session.
 Default stays `whisper-base.en-int8-ov`.
+
+## Vosk vs AI engines (2026-11-29)
+
+Same five clips, same host, one goal: pick the default STT engine on merit
+rather than history. Times are milliseconds.
+
+| Clip | Vosk lgraph (CPU, streaming) | parakeet-ctc (CPU, 4 threads) | whisper base.en (NPU) |
+|---|---|---|---|
+| head7 | 5740 | 103 | 381 |
+| mid7 | 3770 | 103 | 278 |
+| cmd2 | 2405 | 35 | 148 |
+| full26 | 6473 | 409 | 562 |
+| sil2 | 1361 | — (empty) | 111 |
+
+Methodology: streaming engines (Vosk) are timed end-to-end, including feeding
+the audio in chunks, because that is the path the app uses. Batch engines
+(parakeet-ctc, whisper-ov) are timed at the final result, since they decode
+once when the utterance ends. This is why an earlier 149 ms Vosk figure was
+wrong — it excluded chunk feeding and did not reflect real use.
+
+Transcript quality matters as much as the numbers. Vosk lgraph returns
+lowercase, unpunctuated text with edge garbage: `"the"` prepended and a
+phantom `"john"` tail, and `"the"` on the silence clip. parakeet-ctc returns
+correctly cased, punctuated text (`"Hi there. This is a sample voice
+recording..."`) and empty output on silence. For comparison at 4 threads,
+moonshine-tiny decodes at 279/146/27/657 ms with empty silence but edge
+hallucinations, and canary-flash at 705/661/219/3795 ms with correct text.
+
+Decision: default `speech_engine = sherpa-onnx` with
+`sherpa_modelfile = sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8`
+(parakeet-ctc), verified through the `stt` path with `lookback_seconds = 0.5`.
+An existing `~/.talkie.conf` keeps its saved values.

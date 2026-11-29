@@ -83,7 +83,7 @@ config_load
 
 # Load the configured speech engine dynamically
 if {![info exists ::config(speech_engine)]} {
-    set ::config(speech_engine) "vosk"
+    set ::config(speech_engine) "sherpa-onnx"
 }
 
 # Load critcl engines at startup (only Vosk now)

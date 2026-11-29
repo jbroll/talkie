@@ -2,7 +2,7 @@
 
 Talkie has three in-process engines: **vosk** (Kaldi, streaming),
 **sherpa-onnx** (auto-detects the model kind), and **whisper-ov** (OpenVINO
-GenAI, CPU or NPU).
+GenAI, CPU or NPU). The default is **sherpa-onnx** with parakeet-ctc.
 
 Put models under `models/<engine>/`. For `sherpa-onnx`, drop **any** supported model
 directory into `models/sherpa-onnx/` — they all appear together in the Settings →
@@ -32,9 +32,9 @@ Install into `models/sherpa-onnx/` (download from
 
 | Model | Kind | Quality (EN) | Latency | Punct/Case | Best for |
 |---|---|---|---|---|---|
-| `sherpa-onnx-moonshine-tiny-en-int8` | moonshine | excellent | **~0.18s / 7s clip** | ✅ | **fast English dictation (recommended)** |
+| `sherpa-onnx-moonshine-tiny-en-int8` | moonshine | good | ~0.18s / 7s clip | ✅ | fastest batch decode; edge hallucinations |
 | `sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8` | offline-transducer | best | ~0.6s / 7s @ 4 threads | ✅ | max English accuracy |
-| `sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8` | offline-ctc | good | very fast | ✅ | small/fast |
+| `sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8` | offline-ctc | good | 103 ms / 7s clip @ 4 threads | ✅ | **default** — fast and correct |
 | `sherpa-onnx-whisper-tiny.en` | whisper | good | moderate (autoregressive) | ✅ | robustness / multilingual family |
 | `sherpa-onnx-whisper-small.en` | whisper | high | ~1.4s / 7s clip @ 4 threads (headless) | ✅ | **high-accuracy opt-in** |
 | `sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8` | canary | high | fast | ✅ | multilingual (en/es/de/fr) |
@@ -73,6 +73,8 @@ cd src/genai && make
 ## Vosk
 - `models/vosk/vosk-model-en-us-0.22-lgraph` (streaming, in-process). Emits ALL-CAPS,
   no punctuation; Talkie lowercases and sentence-cases via `textproc`.
+- Benchmark (2026-11-29): 5740 ms for a 7 s clip end-to-end, plus edge garbage
+  ("the" prepended, phantom "john" tail). Not the default.
 
 ## Notes
 - ALL-CAPS engines (Vosk, streaming Zipformer) are lowercased by Talkie so sentence
