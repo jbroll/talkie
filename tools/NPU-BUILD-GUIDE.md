@@ -343,6 +343,10 @@ export LD_LIBRARY_PATH=~/pkg/intel-gpu/root/usr/local/lib:~/pkg/intel-gpu/root/u
 export OCL_ICD_VENDORS=~/pkg/intel-gpu/icd
 ```
 
+Both exports are wired into `src/talkie.sh`, and `GPU` is offered in
+Settings next to `CPU`/`NPU` (`whisperov_devices` in `src/ui-layout.tcl`),
+so the GPU path works from a normal app launch with no manual setup.
+
 ## References
 
 - [OpenVINO Documentation](https://docs.openvino.ai/)

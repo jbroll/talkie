@@ -264,3 +264,8 @@ points at the corrected `intel.icd`; the system-installed ICD is not used.
 Verdict: stay on the NPU. GPU is equal-or-worse — within noise on the shortest
 clip, clearly slower on the longer ones — and needs an extra stack: both
 `LD_LIBRARY_PATH` and `OCL_ICD_VENDORS` must point at the extracted runtime.
+Both exports are wired into `src/talkie.sh` and `GPU` is selectable in
+Settings (`whisperov_devices`), so the GPU path works from a normal app
+launch as a fallback (verified: base.en 554 ms on head7 through the app
+path). VAD stays CPU-only; `ov::devices` (system OV 2026.0.0) reports
+`CPU NPU`.
