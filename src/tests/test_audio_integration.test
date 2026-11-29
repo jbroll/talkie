@@ -7,6 +7,7 @@ namespace import ::tcltest::*
 set script_dir [file dirname [file normalize [info script]]]
 lappend auto_path [file join $script_dir mocks]
 lappend auto_path "$::env(HOME)/.local/lib/tcllib2.0"
+::tcl::tm::path add [file join $::env(HOME) lib tcl8 site-tcl]
 
 # Require needed packages
 package require jbr::unix

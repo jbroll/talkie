@@ -8,6 +8,7 @@ namespace import ::tcltest::*
 set script_dir [file dirname [file normalize [info script]]]
 lappend auto_path [file join $script_dir mocks]
 lappend auto_path "$::env(HOME)/.local/lib/tcllib2.0"
+::tcl::tm::path add [file join $::env(HOME) lib tcl8 site-tcl]
 
 # Require needed packages
 package require jbr::unix
@@ -48,8 +49,15 @@ namespace eval ::mock_recognizer {
 # Load audio module
 source [file join [file dirname [info script]] .. audio.tcl]
 
-# Load UI layout to get update_audio_ranges function
-source [file join [file dirname [info script]] .. ui-layout.tcl]
+# Load UI layout to get update_audio_ranges function (needs Tk + display)
+if {[catch {package require Tk}]} {
+    set tkAvailable 0
+} elseif {[catch {source [file join [file dirname [info script]] .. ui-layout.tcl]}]} {
+    set tkAvailable 0
+} else {
+    set tkAvailable 1
+}
+testConstraint tk $tkAvailable
 
 # Mock global variables
 set ::transcribing 0
@@ -61,7 +69,8 @@ set ::is_speech 0
 set ::ui_range_update_count 0
 set ::ui_range_updates {}
 
-# Wrap update_audio_ranges to track calls
+# Wrap update_audio_ranges to track calls (UI only)
+if {$tkAvailable} {
 rename ::update_audio_ranges ::update_audio_ranges_orig
 proc ::update_audio_ranges {} {
     incr ::ui_range_update_count
@@ -71,6 +80,7 @@ proc ::update_audio_ranges {} {
         speech $::threshold_speechlevel \
         ranges [lindex $::AudioRanges 0]]
     ::update_audio_ranges_orig
+}
 }
 
 # Mock config values
@@ -124,7 +134,7 @@ proc simulate_audio_samples {energy_values} {
     }
 }
 
-test dynamic-thresholds-1.1 {Initial calibration triggers UI range update} -setup {
+test dynamic-thresholds-1.1 {Initial calibration triggers UI range update} -constraints tk -setup {
     reset_threshold_state
 } -body {
     # Simulate initialization with quiet environment (noise ~3.0)
@@ -139,7 +149,7 @@ test dynamic-thresholds-1.1 {Initial calibration triggers UI range update} -setu
     list $::threshold::initialization_complete $::ui_range_update_count
 } -result {1 1}
 
-test dynamic-thresholds-1.2 {Noise floor calculated correctly during initialization} -setup {
+test dynamic-thresholds-1.2 {Noise floor calculated correctly during initialization} -constraints tk -setup {
     reset_threshold_state
 } -body {
     # Simulate 25 samples: 20 quiet (2-4), 5 louder (8-10)
@@ -158,7 +168,7 @@ test dynamic-thresholds-1.2 {Noise floor calculated correctly during initializat
     expr {$::threshold::noise_floor > 1.5 && $::threshold::noise_floor < 4.0}
 } -result {1}
 
-test dynamic-thresholds-2.1 {Background noise increase updates noise floor} -setup {
+test dynamic-thresholds-2.1 {Background noise increase updates noise floor} -constraints tk -setup {
     reset_threshold_state
 } -body {
     # Initial quiet environment (2-4)
@@ -188,7 +198,7 @@ test dynamic-thresholds-2.1 {Background noise increase updates noise floor} -set
         [expr {$new_update_count > $initial_update_count}]
 } -result {1 1}
 
-test dynamic-thresholds-2.2 {Verify UI ranges update every 50 samples} -setup {
+test dynamic-thresholds-2.2 {Verify UI ranges update every 50 samples} -constraints tk -setup {
     reset_threshold_state
 } -body {
     # Initialize with 30 samples
@@ -211,7 +221,7 @@ test dynamic-thresholds-2.2 {Verify UI ranges update every 50 samples} -setup {
     expr {$::ui_range_update_count > $count_after_init}
 } -result {1}
 
-test dynamic-thresholds-2.3 {UI AudioRanges variable is actually updated} -setup {
+test dynamic-thresholds-2.3 {UI AudioRanges variable is actually updated} -constraints tk -setup {
     reset_threshold_state
 } -body {
     # Get initial AudioRanges
@@ -240,7 +250,7 @@ test dynamic-thresholds-2.3 {UI AudioRanges variable is actually updated} -setup
     expr {$initial_ranges ne $after_noise_ranges}
 } -result {1}
 
-test dynamic-thresholds-3.1 {Speech level updates after accepted speech segments} -setup {
+test dynamic-thresholds-3.1 {Speech level updates after accepted speech segments} -constraints tk -setup {
     reset_threshold_state
 } -body {
     # Initialize with quiet background
@@ -270,7 +280,7 @@ test dynamic-thresholds-3.1 {Speech level updates after accepted speech segments
     expr {$new_speechlevel > $initial_speechlevel}
 } -result {1}
 
-test dynamic-thresholds-3.2 {Continuous adaptation over time} -setup {
+test dynamic-thresholds-3.2 {Continuous adaptation over time} -constraints tk -setup {
     reset_threshold_state
 } -body {
     # Simulate realistic scenario:
@@ -309,7 +319,7 @@ test dynamic-thresholds-3.2 {Continuous adaptation over time} -setup {
         [expr {$phase2_updates > $phase1_updates}]
 } -result {1 1 1 1}
 
-test dynamic-thresholds-4.1 {Verify update_audio_ranges is called from threshold module} -setup {
+test dynamic-thresholds-4.1 {Verify update_audio_ranges is called from threshold module} -constraints tk -setup {
     reset_threshold_state
 
     # Track if the function is being called
@@ -334,7 +344,7 @@ test dynamic-thresholds-4.1 {Verify update_audio_ranges is called from threshold
     rename ::update_audio_ranges_test ::update_audio_ranges
 } -result {1}
 
-test dynamic-thresholds-4.2 {Check if threshold globals are exported correctly} -setup {
+test dynamic-thresholds-4.2 {Check if threshold globals are exported correctly} -constraints tk -setup {
     reset_threshold_state
 } -body {
     # Initialize
@@ -353,7 +363,7 @@ test dynamic-thresholds-4.2 {Check if threshold globals are exported correctly} 
         [expr {$::threshold_noise_threshold > 0}]
 } -result {1 1 1 1 1}
 
-test dynamic-thresholds-5.1 {Real-world scenario: quiet room then noisy then speech} -setup {
+test dynamic-thresholds-5.1 {Real-world scenario: quiet room then noisy then speech} -constraints tk -setup {
     reset_threshold_state
 } -body {
     set results {}
