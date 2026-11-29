@@ -122,7 +122,7 @@ proc get_model_path {modelfile} {
 
 set ::final_text_count 0
 
-proc final_text {text confidence {vosk_ms 0} {gec_timing {}}} {
+proc final_text {text confidence {vosk_ms 0}} {
     set final_text_lines [$::final cget -height]
 
     set timestamp [clock format [clock seconds] -format "%H:%M:%S"]
@@ -135,20 +135,8 @@ proc final_text {text confidence {vosk_ms 0} {gec_timing {}}} {
 
     # Build timing string: V=vosk (all in ms)
     set timing_str ""
-    if {$vosk_ms > 0 || [dict size $gec_timing] > 0} {
-        set parts {}
-        if {$vosk_ms > 0} {
-            lappend parts "V:[format %.0f $vosk_ms]"
-        }
-        if {[dict exists $gec_timing homo_ms]} {
-            lappend parts "H:[format %.0f [dict get $gec_timing homo_ms]]"
-        }
-        if {[dict exists $gec_timing punct_ms]} {
-            lappend parts "P:[format %.0f [dict get $gec_timing punct_ms]]"
-        }
-        if {[llength $parts] > 0} {
-            set timing_str " \[[join $parts " "]\]"
-        }
+    if {$vosk_ms > 0} {
+        set timing_str " \[V:[format %.0f $vosk_ms]\]"
     }
 
     $::final config -state normal

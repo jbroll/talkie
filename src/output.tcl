@@ -90,7 +90,7 @@ namespace eval ::output {
                     }
                 }
 
-                thread::send -async $main_tid [list ::audio::display_final $text $confidence $vosk_ms {}]
+                thread::send -async $main_tid [list ::audio::display_final $text $confidence $vosk_ms]
             }
 
             # Reset textproc state (called when starting a new transcription)

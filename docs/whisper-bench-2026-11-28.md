@@ -219,9 +219,9 @@ proc ::bench_hook {} {
         return
     }
     rename ::audio::display_final ::audio::display_final.bench
-    proc ::audio::display_final {text conf vosk_ms gec_timing} {
+    proc ::audio::display_final {text conf vosk_ms} {
         puts stderr "VOSK-MS: [format %.0f $vosk_ms] TEXT: $text"
-        ::audio::display_final.bench $text $conf $vosk_ms $gec_timing
+        ::audio::display_final.bench $text $conf $vosk_ms
     }
 }
 after 100 ::bench_hook

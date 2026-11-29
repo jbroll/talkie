@@ -13,9 +13,9 @@ namespace eval ::audio {
     }
 
     # Display final result from output worker (UI notification callback)
-    proc display_final {text conf vosk_ms gec_timing} {
+    proc display_final {text conf vosk_ms} {
         set ::confidence $conf
-        after idle [list final_text $text $conf $vosk_ms $gec_timing]
+        after idle [list final_text $text $conf $vosk_ms]
         after idle [partial_text ""]
     }
 
