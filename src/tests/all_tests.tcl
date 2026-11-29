@@ -20,3 +20,6 @@ set test_files [glob -nocomplain [file join $script_dir *.test]]
 # Run tests and cleanup
 runAllTests
 cleanupTests
+
+# Propagate failures to the shell (run-tests.sh and CI rely on this)
+exit [expr {$::tcltest::numTests(Failed) > 0 ? 1 : 0}]

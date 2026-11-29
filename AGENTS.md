@@ -3,8 +3,8 @@
 ## Build/Test Commands
 - **Build**: `make` or `make build` (builds C extensions in pa/, vosk/, audio/, uinput/)
 - **Run**: `./src/talkie.sh`
-- **Test All**: `cd src/tests && ./all_tests.tcl`
-- **Test Single**: `cd src/tests && tclsh -c "package require tcltest; source <test_file>.test"`
+- **Test All**: `cd src/tests && ./run-tests.sh` (provides Xvfb display + NPU libs; `--no-npu` skips driver libs)
+- **Test Single**: `cd src/tests && /home/john/bin/tclsh <test_file>.test`
 - **Clean**: `make clean`
 
 ## Architecture
@@ -12,7 +12,7 @@
 - **Entry Point**: `src/talkie.tcl`
 - **Core Modules**: config.tcl, audio.tcl, engine.tcl, stt.tcl (engine dispatch), finalization.tcl, output.tcl, ui-layout.tcl
 - **C Bindings**: pa/ (PortAudio), vosk/ (Vosk), sherpa/ (sherpa-onnx, online+offline), ov/ (OpenVINO for Silero VAD), audio/ (processing), uinput/ (keyboard)
-- **Engines**: vosk (critcl), sherpa-onnx (critcl, auto-detects model kind) — all in-process. Pipeline: Audio → Processing → Output.
+- **Engines**: vosk (critcl), sherpa-onnx (critcl, auto-detects model kind), whisper-ov (critcl GenAI WhisperPipeline, CPU/NPU/GPU) — all in-process. Pipeline: Audio → Processing → Output.
 - **Config Files**: `~/.talkie.conf` (JSON), `~/.talkie` (state JSON)
 - **State Management**: Trace-based with global `::transcribing` variable
 
