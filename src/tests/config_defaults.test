@@ -1,0 +1,43 @@
+#!/usr/bin/env tclsh
+# config_defaults.test - shipped defaults select sherpa-onnx parakeet-ctc.
+
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+lappend auto_path [file join $::env(HOME) .local lib tcllib2.0]
+::tcl::tm::path add [file join $::env(HOME) lib tcl8 site-tcl]
+package require jbr::unix
+package require json
+
+set ::env(XDG_CONFIG_HOME) [file join /tmp/opencode talkie-defaults-test]
+file mkdir $::env(XDG_CONFIG_HOME)
+file delete -force [file join $::env(XDG_CONFIG_HOME) talkie.conf]
+
+source [file join $here .. config.tcl]
+
+test default-speech-engine "speech_engine defaults to sherpa-onnx" -body {
+    array unset ::config
+    config_load
+    set ::config(speech_engine)
+} -result sherpa-onnx
+
+test default-sherpa-modelfile "sherpa_modelfile defaults to parakeet-ctc" -body {
+    array unset ::config
+    config_load
+    set ::config(sherpa_modelfile)
+} -result sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8
+
+test saved-engine-wins "existing user config keeps its saved engine/model" -setup {
+    array unset ::config
+    config_load
+    set ::config(speech_engine) vosk
+    set ::config(sherpa_modelfile) sherpa-onnx-streaming-zipformer-en-2023-06-26
+    config_save
+} -body {
+    array unset ::config
+    config_load
+    list $::config(speech_engine) $::config(sherpa_modelfile)
+} -result {vosk sherpa-onnx-streaming-zipformer-en-2023-06-26}
+
+cleanupTests

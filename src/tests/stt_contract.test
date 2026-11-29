@@ -16,8 +16,10 @@ lappend auto_path "$::env(HOME)/.local/lib/tcllib2.0"
 source [file join $here .. stt.tcl]
 
 set model_dir [file normalize [file join $here ../../models/sherpa-onnx/sherpa-onnx-streaming-zipformer-en-2023-06-26]]
+set parakeet_dir [file normalize [file join $here ../../models/sherpa-onnx/sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8]]
 
 testConstraint sherpaReady [expr {![catch {package require sherpa}] && [file isdirectory $model_dir]}]
+testConstraint parakeetReady [expr {![catch {package require sherpa}] && [file isdirectory $parakeet_dir]}]
 
 proc read_pcm {path} {
     set f [open $path rb]; set d [read $f]; close $f
@@ -48,6 +50,19 @@ test final-shape-and-text {stt::final returns {text, confidence} with a plausibl
          [string match "AFTER EARLY NIGHTFALL*" [string trim [dict get $fin text]]] \
          [dict get $fin confidence]
 } -result {1 1 1 100}
+
+# The app prepends lookback_seconds (0.5s) of pre-speech audio at SEGMENT-START
+# (engine.tcl). Offline parakeet-ctc drops the first ~200ms of a bare clip, so
+# the fixture is 2.5-5.0s of the sample: 0.5s lookback + the 3-5s utterance.
+test parakeet-lookback-prefix {offline parakeet-ctc keeps the first word when lookback is prefixed} -constraints parakeetReady -body {
+    set h [stt::create sherpa-onnx $parakeet_dir 16000 [dict create sherpa_num_threads 4]]
+    set pcm [read_pcm [file join $here ../.. test_audio parakeet-lookback.wav]]
+    stt::process $h $pcm
+    set text [string trim [dict get [stt::final $h] text]]
+    stt::destroy $h
+    list [expr {[string match -nocase "dedicated*" $text] || [string match -nocase "created*" $text]}] \
+         [expr {[string match -nocase "*speech synthesis testing*" $text]}]
+} -result {1 1}
 
 # Confidence extraction from JSON is engine-agnostic; test it without native libs.
 test final-confidence-vosk-alternatives {utterance confidence from vosk alternatives JSON} -body {

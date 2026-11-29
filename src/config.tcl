@@ -44,13 +44,13 @@ proc config_load {} {
         silence_seconds            0.3
         partial_stable_seconds     0.6
         vosk_modelfile             vosk-model-en-us-0.22-lgraph
-        speech_engine              vosk
+        speech_engine              sherpa-onnx
         vosk_lattice               5
         min_duration               0.30
         speech_min_multiplier      0.6
         sherpa_max_active_paths    4
         confidence_threshold       100
-        sherpa_modelfile           sherpa-onnx-streaming-zipformer-en-2023-06-26
+        sherpa_modelfile           sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8
         sherpa_num_threads         4
         whisperov_modelfile        whisper-base.en-int8-ov
         whisperov_device           CPU

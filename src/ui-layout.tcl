@@ -48,7 +48,7 @@ set ::whisperov_devices {CPU NPU GPU}
 # The global configuration array with the defaults
 #
 array set ::config {
-    speech_engine             vosk
+    speech_engine             sherpa-onnx
     input_device              default
     confidence_threshold      100
     lookback_seconds          0.5
@@ -63,7 +63,7 @@ array set ::config {
     vosk_lattice              5
     vosk_modelfile            vosk-model-en-us-0.22-lgraph
     sherpa_num_threads        4
-    sherpa_modelfile          sherpa-onnx-streaming-zipformer-en-2023-06-26
+    sherpa_modelfile          sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8
     whisperov_modelfile       whisper-base.en-int8-ov
     whisperov_device          CPU
     whisperov_lib             {}
