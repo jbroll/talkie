@@ -5,8 +5,10 @@ cd "$(dirname "$(realpath "$0")")"
 # Ensure user binaries (tclsh9.1, etc.) are in PATH for desktop launches
 export PATH="$HOME/bin:$HOME/.local/bin:$PATH"
 
-# OpenVINO and NPU driver libraries for GEC inference
-export LD_LIBRARY_PATH="$HOME/pkg/openvino-src/bin/intel64/Release:$HOME/pkg/linux-npu-driver/build/lib:$HOME/.local/lib:$LD_LIBRARY_PATH"
+# OpenVINO, NPU driver, and Intel GPU compute libraries
+export LD_LIBRARY_PATH="$HOME/pkg/openvino-src/bin/intel64/Release:$HOME/pkg/linux-npu-driver/build/lib:$HOME/pkg/intel-gpu/root/usr/lib/x86_64-linux-gnu:$HOME/pkg/intel-gpu/root/usr/local/lib:$HOME/.local/lib:$LD_LIBRARY_PATH"
+# Intel GPU OpenCL ICD registration (no system /etc/OpenCL/vendors on Void)
+export OCL_ICD_VENDORS="$HOME/pkg/intel-gpu/icd"
 export OPENBLAS_NUM_THREADS=4
 
 # Pin to P-cores (0-11) on Intel hybrid CPUs, fall back gracefully

@@ -43,7 +43,7 @@ set ::vad_engines {threshold silero}
 set ::vad_devices {CPU NPU}
 
 # Available whisper-ov devices
-set ::whisperov_devices {CPU NPU}
+set ::whisperov_devices {CPU NPU GPU}
 
 # The global configuration array with the defaults
 #
