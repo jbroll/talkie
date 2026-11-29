@@ -11,9 +11,11 @@ lappend auto_path [file join $here .. genai lib]
 package require genai
 
 set model_dir [file normalize [file join $here .. .. models whisper-ov whisper-large-v3-turbo-int8-ov]]
+set en_model_dir [file normalize [file join $here .. .. models whisper-ov whisper-tiny.en-int8-ov]]
 set wav_file [file normalize [file join $here .. .. test_audio voice-sample.wav]]
 
 testConstraint whisperReady [file isdirectory $model_dir]
+testConstraint whisperEnReady [file isdirectory $en_model_dir]
 
 # Minimal RIFF reader: returns {pcm_bytes sample_rate}.
 proc read_wav_data {filename} {
@@ -34,6 +36,17 @@ proc read_wav_data {filename} {
     }
     close $fp
     return [list $data $rate]
+}
+
+# Decode only the first 7s of the wav, in 0.5s chunks like chunked capture.
+proc head7_text {h filename} {
+    lassign [read_wav_data $filename] pcm rate
+    set end [expr {min(7 * $rate * 2 - 1, [string length $pcm] - 1)}]
+    set chunk [expr {$rate * 2 / 2}]
+    for {set i 0} {$i <= $end} {incr i $chunk} {
+        $h process [string range $pcm $i [expr {min($i + $chunk - 1, $end)}]]
+    }
+    dict get [$h final-result] text
 }
 
 test whisper-decode "26s 44.1k wav decodes with resample" -constraints whisperReady -body {
@@ -66,5 +79,19 @@ test whisper-reset "reset clears the buffer" -constraints whisperReady -body {
     $h close
     dict get $r text
 } -result {}
+
+test whisper-en-autodetect "english-only model dir omits language/task" -constraints whisperEnReady -body {
+    set h [genai::create_whisper -path $en_model_dir -rate 44100]
+    set text [head7_text $h $wav_file]
+    $h close
+    string match {*sample voice recording*} $text
+} -result 1
+
+test whisper-explicit-empty-kwargs "explicit empty language/task decodes" -constraints whisperReady -body {
+    set h [genai::create_whisper -path $model_dir -rate 44100 -language {} -task {}]
+    set text [head7_text $h $wav_file]
+    $h close
+    string match {*sample voice recording*} $text
+} -result 1
 
 cleanupTests

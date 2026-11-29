@@ -207,3 +207,28 @@ limitation, not a driver one; do not attempt model surgery for it.
 The installed `vpu_40xx` firmware from `linux-firmware-20260810` predates the
 verified 20261028 firmware set. It works with driver 1.39.1, but upgrade the
 firmware if NPU instability appears.
+
+## Whisper model matrix on NPU (7 models × 5 clips, 2026-11-28)
+
+All seven installed whisper-ov models, decoded in-process on the NPU
+(linux-npu-driver 1.39.1, OpenVINO GenAI 2026.4.1). Times are milliseconds;
+`CREATE` is pipeline construction. Clips: `head7` = first 7 s of
+`test_audio/voice-sample.wav`, `mid7` = 7 s from the middle, `cmd2` = 2 s
+command clip, `full26` = the full 26 s sample, `sil2` = 2 s of silence.
+
+| Model | Size | CREATE | head7 | mid7 | cmd2 | full26 | sil2 |
+|---|---|---|---|---|---|---|---|
+| `whisper-tiny.en-int8-ov` | 47M | 1–6 s | 236 | 138 | 73 | 340 | 56 |
+| `whisper-base.en-int8-ov` | 81M | 8 s | 381 | 278 | 148 | 562 | 111 |
+| `whisper-small.en-int8-ov` | 245M | 30 s | 949 | 580 | 385 | 1383 | 326 |
+| `distil-small.en-int8-ov` | 172M | 1.5–19 s | 467 | 353 | 265 | 680 | 248 |
+| `whisper-large-v3-turbo-int4-ov` | 456M | 374 s | 2522 | 2214 | 2030 | 2898 | 1985 |
+| `whisper-large-v3-turbo-int8-ov` | 790M | 157 s | 2284 | 1675 | 1498 | 2221 | 1469 |
+| `whisper-medium-int8-ov` | 748M | 83 s | 2154 | 1541 | 929 | 2917 | 824 |
+
+Transcripts are correct for every speech clip; only the silence clips
+hallucinate (typically "you"), which VAD gating in the app discards.
+
+Conclusion: `whisper-base.en-int8-ov` (81M, 8 s create, 381 ms for the 7 s
+head clip) beats the 600 ms adopt target and is the default whisper-ov model;
+`whisper-large-v3-turbo-int8-ov` remains available as an opt-in.

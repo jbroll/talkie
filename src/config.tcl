@@ -52,7 +52,7 @@ proc config_load {} {
         confidence_threshold       100
         sherpa_modelfile           sherpa-onnx-streaming-zipformer-en-2023-06-26
         sherpa_num_threads         4
-        whisperov_modelfile        whisper-large-v3-turbo-int8-ov
+        whisperov_modelfile        whisper-base.en-int8-ov
         whisperov_device           CPU
         whisperov_lib              {}
         speech_floor_percentile    70

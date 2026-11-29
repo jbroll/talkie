@@ -64,7 +64,7 @@ array set ::config {
     vosk_modelfile            vosk-model-en-us-0.22-lgraph
     sherpa_num_threads        4
     sherpa_modelfile          sherpa-onnx-streaming-zipformer-en-2023-06-26
-    whisperov_modelfile       whisper-large-v3-turbo-int8-ov
+    whisperov_modelfile       whisper-base.en-int8-ov
     whisperov_device          CPU
     whisperov_lib             {}
     vad_engine                threshold

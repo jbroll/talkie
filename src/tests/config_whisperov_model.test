@@ -1,0 +1,36 @@
+#!/usr/bin/env tclsh
+# config_whisperov_model.test - whisper-ov model default and saved-value merge
+
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+lappend auto_path [file join $::env(HOME) .local lib tcllib2.0]
+::tcl::tm::path add [file join $::env(HOME) lib tcl8 site-tcl]
+package require jbr::unix
+package require json
+
+set ::env(XDG_CONFIG_HOME) [file join /tmp/opencode whisperov-model-test]
+file mkdir $::env(XDG_CONFIG_HOME)
+file delete -force [file join $::env(XDG_CONFIG_HOME) talkie.conf]
+
+source [file join $here .. config.tcl]
+
+test whisperov-model-default "whisper-ov model defaults to base.en" -body {
+    array unset ::config
+    config_load
+    set ::config(whisperov_modelfile)
+} -result whisper-base.en-int8-ov
+
+test whisperov-model-saved "saved model value wins over the default" -setup {
+    array unset ::config
+    config_load
+    set ::config(whisperov_modelfile) whisper-large-v3-turbo-int8-ov
+    config_save
+} -body {
+    array unset ::config
+    config_load
+    set ::config(whisperov_modelfile)
+} -result whisper-large-v3-turbo-int8-ov
+
+cleanupTests

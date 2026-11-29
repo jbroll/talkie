@@ -9,8 +9,14 @@ proc genai::detect_whisper_dir {dir} {
 proc genai::create_whisper {args} {
     array set o {-path "" -rate 16000 -device CPU -language en -task transcribe}
     array set o $args
+    # English-only models have no language/task tokens: omit them (empty =
+    # no kwarg). Applies to OpenAI .en and distil .en model dirs.
+    if {$o(-language) eq "en" && [string match "*.en-*" [file tail $o(-path)]]} {
+        set o(-language) {}
+        set o(-task) {}
+    }
     # Generation wants the token form (<|en|>); accept the plain code too.
-    if {![string match "<|*|>" $o(-language)]} { set o(-language) "<|$o(-language)|>" }
+    if {$o(-language) ne "" && ![string match "<|*|>" $o(-language)]} { set o(-language) "<|$o(-language)|>" }
     if {![genai::detect_whisper_dir $o(-path)]} {
         error "genai: not a whisper-ov model dir: $o(-path)"
     }

@@ -102,10 +102,19 @@ static int GenaiRecObjCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *
         if (ctx->buf_len > 0) {
             try {
                 std::vector<float> audio(ctx->buf, ctx->buf + ctx->buf_len);
-                ov::genai::WhisperDecodedResults res = ctx->pipe->generate(
-                    audio,
-                    ov::genai::language(std::string(ctx->language)),
-                    ov::genai::task(std::string(ctx->task)));
+                /* English-only (.en) models have no language/task tokens:
+                 * omitting them is required, passing them aborts generate. */
+                bool no_lang = (ctx->language[0] == '\0');
+                bool no_task = (ctx->task[0] == '\0');
+                ov::genai::WhisperDecodedResults res =
+                    (no_lang && no_task) ? ctx->pipe->generate(audio)
+                    : no_lang ? ctx->pipe->generate(audio,
+                        ov::genai::task(std::string(ctx->task)))
+                    : no_task ? ctx->pipe->generate(audio,
+                        ov::genai::language(std::string(ctx->language)))
+                    : ctx->pipe->generate(audio,
+                        ov::genai::language(std::string(ctx->language)),
+                        ov::genai::task(std::string(ctx->task)));
                 const char *text = (!res.texts.empty()) ? res.texts[0].c_str() : "";
                 Tcl_DictObjPut(interp, dict, Tcl_NewStringObj("text", -1),
                                Tcl_NewStringObj(text, -1));
@@ -135,10 +144,8 @@ static int GenaiRecObjCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *
 
 static int GenaiCreateRecognizerCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[]) {
     (void)cd;
-    /* CPU is the supported default. NPU construction can segfault inside the
-     * Intel NPU driver (L0::DiskCache::computeKey via zeGraphCreate2,
-     * 2026-11-28), so probe NPU out-of-process
-     * (tools/test-whisper-npu-isolated.sh); never load it in-process. */
+    /* NPU needs linux-npu-driver >= 1.39.1 with the compiler .so files next
+     * to libze_intel_npu.so (see docs/npu-matrix-2026-11-28.md). */
     const char *path = NULL, *device = "CPU", *language = "en", *task = "transcribe";
     int rate = 16000;
     for (int i = 1; i < objc; i++) {
