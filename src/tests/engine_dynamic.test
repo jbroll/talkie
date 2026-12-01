@@ -1,0 +1,53 @@
+#!/usr/bin/env tclsh
+# engine_dynamic.test - registry is single source of truth for UI/models/init.
+
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+lappend auto_path [file join $here mocks thread]
+lappend auto_path [file join $::env(HOME) .local lib tcllib2.0]
+package require Thread
+source [file join $here .. engine.tcl]
+
+test list-engines-from-registry "list_engines returns sorted registry keys" -body {
+    lsort [::engine::list_engines]
+} -result {sherpa-onnx vosk whisper-ov}
+
+test generic-model-key "model_config_key maps engine to config key" -body {
+    list [::engine::model_config_key vosk] [::engine::model_config_key sherpa-onnx] [::engine::model_config_key whisper-ov] [::engine::model_config_key bogus]
+} -result {vosk_modelfile sherpa_modelfile whisperov_modelfile {}}
+
+test dynamic-engine-init-path "new registry entry resolves model dir without code change" -setup {
+    set ::config(testeng_modelfile) m1
+} -body {
+    set ::engine::engine_registry(testeng,model_dir) testeng
+    set ::engine::engine_registry(testeng,model_config) testeng_modelfile
+    set ::engine::engine_registry(testeng,type) critcl
+    list [::engine::get_property testeng model_dir] [::engine::model_config_key testeng]
+} -cleanup {
+    array unset ::engine::engine_registry testeng,*
+    catch {array unset ::config testeng_modelfile}
+} -result {testeng testeng_modelfile}
+
+test refresh-discovers-new-engine "config_refresh_models picks up models/<dir> for new registry engine" -setup {
+    source [file join $here .. config.tcl]
+    set ::script_dir [file join $here ..]
+    array set ::config {speech_engine sherpa-onnx}
+    set ::speech_engines [::engine::list_engines]
+} -body {
+    set top [file join [file dirname $::script_dir] models testeng-dyn]
+    file mkdir [file join $top m1]
+    set ::engine::engine_registry(testeng-dyn,model_dir) testeng-dyn
+    set ::engine::engine_registry(testeng-dyn,model_config) testeng_dyn_modelfile
+    set ::engine::engine_registry(testeng-dyn,type) critcl
+    config_refresh_models
+    set found [expr {[info exists ::testeng_dyn_model_files] && "m1" in [set ::testeng_dyn_model_files]}]
+    file delete -force $top
+    array unset ::engine::engine_registry testeng-dyn,*
+    catch {unset ::testeng_dyn_model_files}
+    set ::speech_engines [::engine::list_engines]
+    set found
+} -result 1
+
+cleanupTests

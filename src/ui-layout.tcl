@@ -35,8 +35,11 @@ set buffer_health 0
 set buffer_overflows 0
 set vad_prob -1.0
 
-# Available speech engines (global list for config dialog)
+# Available speech engines (derived from registry when loaded; default for early UI)
 set ::speech_engines {vosk sherpa-onnx whisper-ov}
+if {[info commands ::engine::list_engines] ne ""} {
+    set ::speech_engines [::engine::list_engines]
+}
 
 # Available VAD engines and devices
 set ::vad_engines {threshold silero}
@@ -162,6 +165,18 @@ proc build_config_spec {} {
     } elseif {$::config(speech_engine) eq "whisper-ov"} {
         lappend config_spec @ "Model" x ? config(whisperov_modelfile) -listvariable whisperov_model_files &
         lappend config_spec @ "Device" x ? config(whisperov_device) -listvariable whisperov_devices &
+    } else {
+        # Generic fallback for future registry engines: Model dropdown only.
+        if {[info commands ::engine::model_config_key] ne ""} {
+            set _cfg [::engine::model_config_key $::config(speech_engine)]
+        } else {
+            set _cfg ""
+        }
+        if {$_cfg ne ""} {
+            set _var [string map {modelfile model_files} $_cfg]
+            if {![info exists ::$_var]} { set ::$_var {} }
+            lappend config_spec @ "Model" x ? config($_cfg) -listvariable $_var &
+        }
     }
 
     lappend config_spec @ "" - &

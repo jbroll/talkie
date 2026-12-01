@@ -8,6 +8,11 @@ Put models under `models/<engine>/`. For `sherpa-onnx`, drop **any** supported m
 directory into `models/sherpa-onnx/` — they all appear together in the Settings →
 Model dropdown, and the engine detects the kind automatically (`sherpa::detect_kind`).
 
+Settings lists engines from `engine_registry` (`src/engine.tcl`) and models by
+scanning `models/<engine>/`. A new engine appears after adding its registry entry,
+its `stt::` dispatch case, and its `models/<dir>/` directory. A new model appears
+after dropping its directory into the matching `models/<engine>/` folder.
+
 ## sherpa-onnx model kinds
 
 | Kind | Files | Endpointing | Notes |

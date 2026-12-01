@@ -62,7 +62,7 @@ Talkie is a modular speech-to-text application for Linux. See [README.md](README
 1. **State Changes**: Modify `::transcribing` trace handlers
 2. **GUI Updates**: Add to existing trace callbacks
 3. **Configuration**: Add to `config` array with auto-save trace
-4. **New Engine**: Add entry to `engine_registry` in engine.tcl
+4. **New Engine**: Add entry to `engine_registry` in engine.tcl plus its `stt::` case and `models/<dir>/`. Settings picks it up automatically.
 
 ## Build & Test
 

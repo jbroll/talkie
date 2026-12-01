@@ -79,22 +79,54 @@ proc config_load {} {
 }
 
 proc config_refresh_models {} {
-    # Refresh model lists for all engines
-    set vosk_dir [file join [file dirname $::script_dir] models vosk]
-    set sherpa_dir [file join [file dirname $::script_dir] models sherpa-onnx]
-    set whisperov_dir [file join [file dirname $::script_dir] models whisper-ov]
-
-    set ::vosk_model_files [lsort [lmap item [glob -nocomplain -directory $vosk_dir -type d *] {file tail $item}]]
-    set ::sherpa_model_files [lsort [lmap item [glob -nocomplain -directory $sherpa_dir -type d *] {file tail $item}]]
-    set ::whisperov_model_files [lsort [lmap item [glob -nocomplain -directory $whisperov_dir -type d *] {file tail $item}]]
+    # Refresh model lists for every registered engine (dynamic: new
+    # registry entries and new models/<dir>/<model> dirs appear automatically).
+    set models_root [file join [file dirname $::script_dir] models]
+    if {[info commands ::engine::list_engines] ne ""} {
+        set ::speech_engines [::engine::list_engines]
+    }
+    foreach eng $::speech_engines {
+        set mdir ""
+        set cfg ""
+        if {[info commands ::engine::get_property] ne ""} {
+            set mdir [::engine::get_property $eng model_dir]
+            set cfg [::engine::model_config_key $eng]
+        } else {
+            switch -- $eng {
+                vosk { set mdir vosk; set cfg vosk_modelfile }
+                sherpa-onnx { set mdir sherpa-onnx; set cfg sherpa_modelfile }
+                whisper-ov { set mdir whisper-ov; set cfg whisperov_modelfile }
+            }
+        }
+        if {$mdir eq "" || $cfg eq ""} continue
+        set var [string map {modelfile model_files} $cfg]
+        set dir [file join $models_root $mdir]
+        set ::$var [lsort [lmap item [glob -nocomplain -directory $dir -type d *] {file tail $item}]]
+    }
+    # Back-compat shims for older tests/dialogs
+    if {![info exists ::vosk_model_files]} { set ::vosk_model_files {} }
+    if {![info exists ::sherpa_model_files]} { set ::sherpa_model_files {} }
+    if {![info exists ::whisperov_model_files]} { set ::whisperov_model_files {} }
 
     # Legacy: keep ::model_files for backwards compatibility
     if {$::config(speech_engine) eq "vosk"} {
         set ::model_files $::vosk_model_files
     } elseif {$::config(speech_engine) eq "whisper-ov"} {
         set ::model_files $::whisperov_model_files
-    } else {
+    } elseif {[info exists ::config(sherpa_modelfile)] && $::config(speech_engine) eq "sherpa-onnx"} {
         set ::model_files $::sherpa_model_files
+    } else {
+        if {[info commands ::engine::model_config_key] ne ""} {
+            set cfg [::engine::model_config_key $::config(speech_engine)]
+        } else {
+            set cfg ""
+        }
+        set var [string map {modelfile model_files} $cfg]
+        if {$var ne "" && [info exists ::$var]} {
+            set ::model_files [set ::$var]
+        } else {
+            set ::model_files {}
+        }
     }
 }
 
@@ -104,6 +136,13 @@ proc config_trace {} {
     trace add variable ::config(vosk_modelfile) write config_model_change
     trace add variable ::config(sherpa_modelfile) write config_model_change
     trace add variable ::config(whisperov_modelfile) write config_model_change
+    if {[info commands ::engine::list_engines] ne ""} {
+        foreach eng [::engine::list_engines] {
+            set cfg [::engine::model_config_key $eng]
+            if {$cfg in {vosk_modelfile sherpa_modelfile whisperov_modelfile} || $cfg eq ""} continue
+            trace add variable ::config($cfg) write config_model_change
+        }
+    }
     trace add variable ::config(whisperov_device) write config_model_change
     trace add variable ::config(typing_delay_ms) write config_typing_delay_change
     trace add variable ::config(input_device) write config_input_device_change

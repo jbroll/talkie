@@ -54,6 +54,19 @@ namespace eval ::engine {
         return ""
     }
 
+    proc list_engines {} {
+        variable engine_registry
+        set out {}
+        foreach key [array names engine_registry *,type] {
+            lappend out [lindex [split $key ,] 0]
+        }
+        return [lsort -unique $out]
+    }
+
+    proc model_config_key {engine_name} {
+        return [get_property $engine_name model_config]
+    }
+
     # Audio worker script - minimal, just captures and queues
     variable audio_worker_script {
         package require Thread
@@ -623,27 +636,15 @@ namespace eval ::engine {
 
         puts "Initializing $engine_name engine (type: $engine_type) with decoupled audio..."
 
-        # Prepare model path (all engines are in-process critcl)
-        if {$engine_name eq "vosk"} {
-            set model_path [get_model_path $::config(vosk_modelfile)]
-            if {$model_path eq "" || ![file exists $model_path]} {
-                puts "ERROR: Vosk model not found"
-                return false
-            }
-        } elseif {$engine_name eq "sherpa-onnx"} {
-            set model_path [get_model_path $::config(sherpa_modelfile)]
-            if {$model_path eq "" || ![file exists $model_path]} {
-                puts "ERROR: sherpa-onnx model not found"
-                return false
-            }
-        } elseif {$engine_name eq "whisper-ov"} {
-            set model_path [get_model_path $::config(whisperov_modelfile)]
-            if {$model_path eq "" || ![file exists $model_path]} {
-                puts "ERROR: whisper-ov model not found"
-                return false
-            }
-        } else {
+        # Prepare model path (generic: registry maps engine to config key + model dir)
+        set cfg_key [model_config_key $engine_name]
+        if {$cfg_key eq "" || ![info exists ::config($cfg_key)]} {
             puts "ERROR: Unknown engine: $engine_name"
+            return false
+        }
+        set model_path [get_model_path $::config($cfg_key)]
+        if {$model_path eq "" || ![file exists $model_path]} {
+            puts "ERROR: $engine_name model not found"
             return false
         }
 
