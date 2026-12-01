@@ -338,6 +338,7 @@ namespace eval ::engine {
                 variable last_ui_update_time
                 variable transcribing
                 variable recognizer
+                variable stt_handle
                 variable engine_type
                 variable engine_name
                 variable main_tid
@@ -449,12 +450,18 @@ namespace eval ::engine {
                             if {[engine::should_finalize $self_endpoint $endpoint $have_partial \
                                     $silence_elapsed $config(silence_seconds) \
                                     $stable_elapsed $partial_stable_seconds]} {
-                                process_final
-
                                 set speech_duration [expr {$last_speech_time - $this_speech_time}]
-                                if {$speech_duration <= $config(min_duration)} {
-                                    puts stderr "SEGMENT-SHORT: duration=$speech_duration <= min=$config(min_duration), clearing"
+                                set short [expr {$speech_duration <= $config(min_duration)}]
+                                if {$short && !$self_endpoint} {
+                                    puts stderr "SEGMENT-SHORT: duration=$speech_duration <= min=$config(min_duration), dropping"
+                                    catch {stt::reset $stt_handle}
                                     thread::send -async $main_tid [list after idle [list partial_text ""]]
+                                } else {
+                                    process_final
+                                    if {$short} {
+                                        puts stderr "SEGMENT-SHORT: duration=$speech_duration <= min=$config(min_duration), clearing"
+                                        thread::send -async $main_tid [list after idle [list partial_text ""]]
+                                    }
                                 }
 
                                 set last_speech_time 0
