@@ -29,12 +29,13 @@ proc ::audio::display_partial {text} { lappend ::displayed_partials $text }
 # A recognizer handle: a Tcl command returning contract-shaped dicts.
 set ::mock_partial ""
 set ::mock_final "hello there"
+set ::mock_endpoint 0
 set ::mock_reset_calls 0
 set ::mock_close_calls 0
 
 proc mock_stt {method args} {
     switch -- $method {
-        process      { return [list partial $::mock_partial endpoint 0] }
+        process      { return [list partial $::mock_partial endpoint $::mock_endpoint] }
         final-result { return [list text $::mock_final] }
         reset        { incr ::mock_reset_calls; return }
         close        { incr ::mock_close_calls; return }
@@ -102,6 +103,7 @@ proc worker_reset {} {
     set ::audio::test_energy 0.0
     set ::mock_partial ""
     set ::mock_final "hello there"
+    set ::mock_endpoint 0
     set ::mock_reset_calls 0
     set ::mock_close_calls 0
     ::thread::clear_calls
@@ -363,12 +365,76 @@ test short-streaming-untouched "self-endpoint short segment is not suppressed" -
     foreach ts {0.0 0.1 0.2 0.3} {
         capture_stderr [list ::processing::worker::process_audio $ts chunk]
     }
+    # Make the recognizer report end-of-utterance on the silence chunks so
+    # the finalize branch actually runs; otherwise this test is vacuous.
+    set ::audio::test_energy 0.0
+    set ::mock_endpoint 1
+    foreach ts {0.4 0.5} {
+        capture_stderr [list ::processing::worker::process_audio $ts chunk]
+    }
+    set scripts [lmap call [::thread::calls] {dict get $call script}]
+    set submits [lsearch -all -inline -glob $scripts "*submit_final*"]
+    list [llength $submits] \
+         [string match "*submit_final*hello there*" [lindex $submits 0]] \
+         $::mock_reset_calls
+} -result {1 1 0}
+
+test short-segment-resets-silero "suppressed segment resets Silero VAD" -setup {
+    worker_reset
+    set ::processing::worker::stt_handle mock_stt
+    set ::processing::worker::recognizer mock_stt
+    set ::processing::worker::transcribing 1
+    set ::processing::worker::self_endpoint 0
+    set ::processing::worker::config(min_duration) 0.30
+    set ::mock_silero_resets 0
+    namespace eval ::vad::silero {
+        variable initialized 1
+        proc reset {} { incr ::mock_silero_resets }
+    }
+} -body {
+    set ::audio::test_energy 10.0
+    foreach ts {0.0 0.1 0.2 0.3} {
+        capture_stderr [list ::processing::worker::process_audio $ts chunk]
+    }
     set ::audio::test_energy 0.0
     foreach ts {0.4 0.5} {
         capture_stderr [list ::processing::worker::process_audio $ts chunk]
     }
-    list $::processing::worker::last_speech_time $::mock_reset_calls
-} -result {0.3 0}
+    list $::mock_reset_calls $::mock_silero_resets
+} -cleanup {
+    catch {namespace delete ::vad::silero}
+} -result {1 1}
+
+test short-segment-reset-error-logged "suppressed segment logs a recognizer reset failure" -setup {
+    worker_reset
+    set ::processing::worker::stt_handle reset_error_stt
+    set ::processing::worker::recognizer reset_error_stt
+    set ::processing::worker::transcribing 1
+    set ::processing::worker::self_endpoint 0
+    set ::processing::worker::config(min_duration) 0.30
+    proc reset_error_stt {method args} {
+        switch -- $method {
+            process      { return [list partial "" endpoint 0] }
+            final-result { return [list text "hello there"] }
+            reset        { error "reset boom" }
+            close        { return }
+        }
+    }
+} -body {
+    set log [capture_stderr {
+        set ::audio::test_energy 10.0
+        foreach ts {0.0 0.1 0.2 0.3} {
+            ::processing::worker::process_audio $ts chunk
+        }
+        set ::audio::test_energy 0.0
+        foreach ts {0.4 0.5} {
+            ::processing::worker::process_audio $ts chunk
+        }
+    }]
+    set scripts [lmap call [::thread::calls] {dict get $call script}]
+    set submits [lsearch -all -inline -glob $scripts "*submit_final*"]
+    list [llength $submits] [string match "*short-segment reset error*reset boom*" $log]
+} -result {0 1}
 
 test short-segment-notifies-clear-only "suppressed segment clears display, never display_final" -setup {
     worker_reset
