@@ -1,0 +1,66 @@
+#!/usr/bin/env tclsh
+# output_filter.test - whisper hallucination ("you" on silence) must not be typed.
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+lappend auto_path [file join $here mocks thread]
+lappend auto_path [file join $::env(HOME) .local lib tcllib2.0]
+package require Thread
+source [file join $here .. output.tcl]
+
+eval $::output::worker_script
+
+proc ::textproc {t} { return [string trim $t] }
+namespace eval ::feedback {}
+proc ::feedback::inject {t} { return }
+namespace eval ::uinput {}
+set ::typed {}
+proc ::uinput::type {t} { lappend ::typed $t }
+
+proc filter_reset {} {
+    set ::output::worker::initialized 1
+    set ::output::worker::main_tid main
+    array set ::config {confidence_threshold 100}
+    catch {array set ::output::worker::config {confidence_threshold 100}}
+    set ::typed {}
+    ::thread::clear_calls
+}
+
+test whisper-you-dropped "submit_final drops bare 'you' hallucination" -setup {
+    filter_reset
+} -body {
+    ::output::worker::submit_final " you" 100 93.0
+    list [llength $::typed] [llength [::thread::calls]]
+} -result {0 1}
+
+test whisper-you-period-dropped "submit_final drops 'You.' variant" -setup {
+    filter_reset
+} -body {
+    ::output::worker::submit_final "You." 100 93.0
+    list [llength $::typed] [llength [::thread::calls]]
+} -result {0 1}
+
+test real-speech-kept "submit_final keeps a real utterance" -setup {
+    filter_reset
+} -body {
+    ::output::worker::submit_final "hello there" 100 93.0
+    list $::typed
+} -result {{{hello there}}}
+
+test whisper-thanks-watching-dropped "submit_final drops 'Thanks for watching!'" -setup { filter_reset } -body {
+    ::output::worker::submit_final "Thanks for watching!" 100 93.0
+    list [llength $::typed] [llength [::thread::calls]]
+} -result {0 1}
+
+test whisper-long-phantom-period-dropped "submit_final drops 'Thank you for watching.'" -setup { filter_reset } -body {
+    ::output::worker::submit_final "Thank you for watching." 100 93.0
+    list [llength $::typed] [llength [::thread::calls]]
+} -result {0 1}
+
+test word-so-survives "submit_final keeps 'So?'" -setup { filter_reset } -body {
+    ::output::worker::submit_final "So?" 100 93.0
+    list $::typed
+} -result {So?}
+
+cleanupTests

@@ -57,8 +57,10 @@ namespace eval ::output {
                 variable main_tid
                 if {!$initialized} { return }
 
-                # Killword filter (cheap, text-only)
-                if {$text in [list "" "the" "hm"]} {
+                # Killword filter (cheap, text-only; normalized: whisper
+                # hallucinates " you" / "You." on silence at conf 100)
+                set _norm [string trim [string tolower [regsub -all {\s+} [regsub -all {[.?!]+$} [string trim $text] ""] " "]]]
+                if {$_norm in [list "" "the" "hm" "you" "thank you" "thanks for watching" "thank you for watching"]} {
                     thread::send -async $main_tid [list ::audio::display_partial ""]
                     return
                 }
