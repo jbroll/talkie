@@ -83,8 +83,10 @@ trap 'kill $PID 2>/dev/null' INT TERM
 # sessions and fails harmlessly elsewhere.
 if command -v chrt >/dev/null 2>&1 && chrt -f -p 50 $PID 2>/dev/null; then
     echo "Talkie: SCHED_FIFO prio 50 on $PID ($(chrt -p $PID | head -n 1))" | tee -a "$LOG"
+elif command -v sudo >/dev/null 2>&1 && sudo -n chrt -f -p 50 $PID 2>/dev/null; then
+    echo "Talkie: SCHED_FIFO prio 50 on $PID via sudo ($(sudo -n chrt -p $PID | head -n 1))" | tee -a "$LOG"
 else
-    echo "Talkie: normal scheduling (no RT ceiling in this session)" | tee -a "$LOG"
+    echo "Talkie: normal scheduling (no RT ceiling in this session; add a sudoers rule for chrt to enable)" | tee -a "$LOG"
 fi
 for i in $(seq 30); do
     WID=$(wmctrl -l -p | awk -v pid=$PID '$3 == pid {print $1; exit}')
