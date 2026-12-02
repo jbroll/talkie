@@ -64,4 +64,28 @@ test dead-knobs-absent "removed knobs have no defaults" -setup {
     list [info exists ::config(speech_min_multiplier)] [info exists ::config(speech_max_multiplier)] [info exists ::config(speech_floor_percentile)] [info exists ::config(max_confidence_penalty)]
 } -result {0 0 0 0}
 
+test ov-cache-default "ov_cache_dir defaults to an absolute cache path" -setup {
+    set ::_xc_saved $::env(XDG_CACHE_HOME)
+    set ::env(XDG_CACHE_HOME) [file join /tmp/opencode talkie-cache-default]
+    catch {file delete [config_file]}
+    array unset ::config
+    config_load
+} -body {
+    list $::config(ov_cache_dir) [file dirname $::config(ov_cache_dir)] \
+        [file pathtype $::config(ov_cache_dir)]
+} -cleanup {
+    set ::env(XDG_CACHE_HOME) $::_xc_saved
+    unset ::_xc_saved
+} -result [list [file join /tmp/opencode talkie-cache-default talkie ov] \
+                [file join /tmp/opencode talkie-cache-default talkie] absolute]
+
+test ov-cache-single-word "cache default is one word, not split by list expansion" -setup {
+    catch {file delete [config_file]}
+    array unset ::config
+    config_load
+} -body {
+    list [expr {[llength $::config(ov_cache_dir)] == 1}] \
+        [info exists ::config(join)] [info exists ::config(talkie)]
+} -result {1 0 0}
+
 cleanupTests

@@ -107,4 +107,17 @@ test stt-whisper-omits-cache-dir "stt::create whisper-ov omits -cache_dir withou
     unset -nocomplain ::seen_create_args
 } -result 1
 
+test stt-whisper-rejects-relative-cache "stt::create ignores a non-absolute ov_cache_dir" -setup {
+    rename ::genai::create_whisper ::genai::_real_create
+    proc ::genai::create_whisper {args} { set ::seen_create_args $args; return fake_handle }
+} -body {
+    stt::create whisper-ov /nonexistent 16000 [dict create ov_cache_dir {[file}]
+    expr {[lsearch -exact $::seen_create_args -cache_dir] < 0}
+} -cleanup {
+    rename ::genai::create_whisper {}
+    rename ::genai::_real_create ::genai::create_whisper
+    unset -nocomplain ::seen_create_args
+    catch {file delete -force {[file}}
+} -result 1
+
 cleanupTests

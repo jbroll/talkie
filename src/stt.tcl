@@ -45,8 +45,9 @@ proc ::stt::create {engine_name model_path rate {cfg {}}} {
             lappend opts -device $device
             # Compiled-model cache: an NPU compile of a large Whisper takes
             # minutes, and without this it repeats on every engine swap.
-            if {[dict exists $cfg ov_cache_dir] && [dict get $cfg ov_cache_dir] ne ""} {
-                set cache [dict get $cfg ov_cache_dir]
+            # Only absolute paths: a mangled value must not create stray dirs.
+            set cache [expr {[dict exists $cfg ov_cache_dir] ? [dict get $cfg ov_cache_dir] : ""}]
+            if {$cache ne "" && [file pathtype $cache] eq "absolute"} {
                 file mkdir $cache
                 lappend opts -cache_dir $cache
             }
