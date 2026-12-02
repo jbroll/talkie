@@ -499,6 +499,26 @@ test short-segment-notifies-clear-only "suppressed segment clears display, never
          [expr {[lsearch -glob $scripts "*partial_text*"] >= 0}]
 } -result {1 1}
 
+test finalize-passes-duration "submit_final carries the utterance duration" -setup {
+    worker_reset
+    set ::processing::worker::stt_handle mock_stt
+    set ::processing::worker::recognizer mock_stt
+    set ::processing::worker::transcribing 1
+    set ::processing::worker::self_endpoint 0
+} -body {
+    set ::audio::test_energy 10.0
+    foreach ts {0.0 0.1 0.2 0.3} {
+        capture_stderr [list ::processing::worker::process_audio $ts chunk]
+    }
+    set ::audio::test_energy 0.0
+    foreach ts {0.4 0.5} {
+        capture_stderr [list ::processing::worker::process_audio $ts chunk]
+    }
+    set scripts [lmap call [::thread::calls] {dict get $call script}]
+    set sub [lsearch -inline -glob $scripts "*submit_final*"]
+    format %.1f [lindex $sub end]
+} -result 0.1
+
 # --- adaptive noise floor ------------------------------------------------
 
 test floor-tracks-rising-room "p70 of recent non-speech sets the floor" -setup {

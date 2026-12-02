@@ -1,0 +1,30 @@
+#!/usr/bin/env tclsh
+# final_format.test - FINAL log line and UI timing string carry utterance duration.
+
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+source [file join $here .. audio.tcl]
+
+test log-line-no-duration "no duration renders the legacy log line" -body {
+    ::audio::final_log_line "hello there" 95 0
+} -result {FINAL: (95) hello there}
+
+test log-line-duration "duration appends seconds to the log line" -body {
+    ::audio::final_log_line "hello there" 95 2.3
+} -result {FINAL: (95) (2.3s) hello there}
+
+test timing-empty "no duration renders no timing string" -body {
+    ::audio::final_timing_str 0
+} -result {}
+
+test timing-duration "duration renders bracketed seconds, replacing V" -body {
+    ::audio::final_timing_str 2.3
+} -result { [2.3s]}
+
+test timing-subsecond "sub-second durations keep one decimal" -body {
+    ::audio::final_timing_str 0.4
+} -result { [0.4s]}
+
+cleanupTests

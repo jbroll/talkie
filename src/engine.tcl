@@ -528,7 +528,7 @@ namespace eval ::engine {
                                     }
                                     thread::send -async $main_tid [list after idle [list partial_text ""]]
                                 } else {
-                                    process_final
+                                    process_final $speech_duration
                                     if {$short} {
                                         puts stderr "SEGMENT-SHORT: duration=$speech_duration <= min=$config(min_duration), clearing"
                                         thread::send -async $main_tid [list after idle [list partial_text ""]]
@@ -575,13 +575,13 @@ namespace eval ::engine {
                 }
             }
 
-            proc process_final {} {
+            proc process_final {{duration 0}} {
                 variable stt_handle
                 variable engine_type
                 variable main_tid
                 variable output_tid
 
-                puts stderr "SEGMENT-END: calling final-result"
+                puts stderr "SEGMENT-END: duration=[format %.1f $duration]s calling final-result"
 
                 try {
                     set start_us [clock microseconds]
@@ -593,7 +593,7 @@ namespace eval ::engine {
                     if {$text ne ""} {
                         # Forward to output worker (post-processing + typing)
                         thread::send -async $output_tid \
-                            [list ::output::worker::submit_final $text $conf $vosk_ms]
+                            [list ::output::worker::submit_final $text $conf $vosk_ms $duration]
                     } else {
                         puts stderr "SEGMENT-END: empty result from recognizer"
                     }

@@ -13,10 +13,23 @@ namespace eval ::audio {
     }
 
     # Display final result from output worker (UI notification callback)
-    proc display_final {text conf vosk_ms} {
+    proc display_final {text conf vosk_ms {duration 0}} {
         set ::confidence $conf
-        after idle [list final_text $text $conf $vosk_ms]
+        after idle [list final_text $text $conf $vosk_ms $duration]
         after idle [partial_text ""]
+    }
+
+    # Format helpers for final-result display (pure; tested in final_format.test)
+    proc final_log_line {text confidence duration} {
+        if {$duration > 0} {
+            return "FINAL: ($confidence) ([format %.1f $duration]s) $text"
+        }
+        return "FINAL: ($confidence) $text"
+    }
+
+    proc final_timing_str {duration} {
+        if {$duration <= 0} { return "" }
+        return " \[[format %.1f $duration]s\]"
     }
 
     proc start_transcription {} {

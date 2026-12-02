@@ -127,11 +127,11 @@ proc get_model_path {modelfile} {
 
 set ::final_text_count 0
 
-proc final_text {text confidence {vosk_ms 0}} {
+proc final_text {text confidence {vosk_ms 0} {duration 0}} {
     set final_text_lines [$::final cget -height]
 
     set timestamp [clock format [clock seconds] -format "%H:%M:%S"]
-    puts stderr "FINAL: ($confidence) $text"
+    puts stderr [::audio::final_log_line $text $confidence $duration]
 
     if {$::final_text_count >= $final_text_lines } {
         $::final delete 1.0 2.0
@@ -139,11 +139,8 @@ proc final_text {text confidence {vosk_ms 0}} {
         incr ::final_text_count
     }
 
-    # Build timing string: V=vosk (all in ms)
-    set timing_str ""
-    if {$vosk_ms > 0} {
-        set timing_str " \[V:[format %.0f $vosk_ms]\]"
-    }
+    # Timing string carries the utterance duration (decode ms retired)
+    set timing_str [::audio::final_timing_str $duration]
 
     $::final config -state normal
     $::final insert end "$timestamp " "timestamp"

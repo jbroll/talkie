@@ -85,4 +85,20 @@ test word-so-survives "submit_final keeps 'So?'" -setup { filter_reset } -body {
     list $::typed
 } -result {So?}
 
+test duration-forwarded "submit_final forwards duration to display_final" -setup {
+    filter_reset
+} -body {
+    ::output::worker::submit_final "hello there" 100 93.0 2.3
+    set scripts [lmap call [::thread::calls] {dict get $call script}]
+    lindex [lsearch -inline -glob $scripts "*display_final*"] end
+} -result 2.3
+
+test duration-defaults-zero "submit_final without duration sends 0" -setup {
+    filter_reset
+} -body {
+    ::output::worker::submit_final "hello there" 100 93.0
+    set scripts [lmap call [::thread::calls] {dict get $call script}]
+    lindex [lsearch -inline -glob $scripts "*display_final*"] end
+} -result 0
+
 cleanupTests

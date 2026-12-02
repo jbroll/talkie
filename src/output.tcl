@@ -52,7 +52,7 @@ namespace eval ::output {
 
             # Post-process and type a final utterance.
             # Formerly split across the GEC worker's process_json/process_result.
-            proc submit_final {text confidence vosk_ms} {
+            proc submit_final {text confidence vosk_ms {duration 0}} {
                 variable initialized
                 variable main_tid
                 if {!$initialized} { return }
@@ -92,7 +92,7 @@ namespace eval ::output {
                     }
                 }
 
-                thread::send -async $main_tid [list ::audio::display_final $text $confidence $vosk_ms]
+                thread::send -async $main_tid [list ::audio::display_final $text $confidence $vosk_ms $duration]
             }
 
             # Reset textproc state (called when starting a new transcription)
