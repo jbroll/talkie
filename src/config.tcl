@@ -77,6 +77,23 @@ proc config_load {} {
     array set ::config [json::json2dict [cat $file]]
 }
 
+proc model_dir_size {dir} {
+    set total 0
+    foreach f [glob -nocomplain -directory $dir -types f *] { incr total [file size $f] }
+    foreach d [glob -nocomplain -directory $dir -types d *] { incr total [model_dir_size $d] }
+    return $total
+}
+
+proc format_model_size {bytes} {
+    if {$bytes >= 1073741824} { return [format %.1f\ GB [expr {$bytes / 1073741824.0}]] }
+    return [format %.0f\ MB [expr {$bytes / 1048576.0}]]
+}
+
+proc sort_by_dir_size {dir names} {
+    set sized [lmap n $names {list [model_dir_size [file join $dir $n]] $n}]
+    lmap p [lsort -integer -index 0 $sized] {lindex $p 1}
+}
+
 proc config_refresh_models {} {
     # Refresh model lists for every registered engine (dynamic: new
     # registry entries and new models/<dir>/<model> dirs appear automatically).
@@ -100,7 +117,16 @@ proc config_refresh_models {} {
         if {$mdir eq "" || $cfg eq ""} continue
         set var [string map {modelfile model_files} $cfg]
         set dir [file join $models_root $mdir]
-        set ::$var [lsort [lmap item [glob -nocomplain -directory $dir -type d *] {file tail $item}]]
+        set names [lmap item [glob -nocomplain -directory $dir -type d *] {file tail $item}]
+        if {$mdir eq "whisper-ov"} {
+            set names [sort_by_dir_size $dir $names]
+            set ::whisperov_model_labels [lmap n $names {
+                format {%s (%s)} $n [format_model_size [model_dir_size [file join $dir $n]]]
+            }]
+        } else {
+            set names [lsort $names]
+        }
+        set ::$var $names
     }
     # Back-compat shims for older tests/dialogs
     if {![info exists ::vosk_model_files]} { set ::vosk_model_files {} }

@@ -1,0 +1,68 @@
+#!/usr/bin/env tclsh
+# whisper_model_menu.test - whisper-ov menu is size-ordered with size labels.
+
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+lappend auto_path [file join $::env(HOME) .local lib tcllib2.0]
+::tcl::tm::path add [file join $::env(HOME) lib tcl8 site-tcl]
+package require jbr::unix
+package require json
+
+source [file join $here .. config.tcl]
+
+test format-mb "bytes under 1GB format as MB" -body {
+    format_model_size [expr {81 * 1048576}]
+} -result {81 MB}
+
+test format-gb "bytes over 1GB format as GB" -body {
+    format_model_size [expr {int(1.5 * 1073741824)}]
+} -result {1.5 GB}
+
+test sort-by-size "dirs sort smallest-first" -setup {
+    set root [file join /tmp/opencode size-sort-test]
+    file delete -force $root
+    foreach {d n} {a 3 b 1 c 2} {
+        file mkdir [file join $root $d]
+        set f [open [file join $root $d x.bin] w]
+        puts -nonewline $f [string repeat x [expr {$n * 1024}]]
+        close $f
+    }
+} -cleanup {
+    file delete -force $root
+} -body {
+    sort_by_dir_size $root {a b c}
+} -result {b c a}
+
+test whisper-menu-size-order "whisperov_model_files is size-ordered" -setup {
+    set ::script_dir [file normalize [file join $here ..]]
+    set ::speech_engines {whisper-ov}
+    array unset ::config
+    array set ::config {speech_engine whisper-ov}
+} -body {
+    config_refresh_models
+    set sizes [lmap n $::whisperov_model_files {
+        model_dir_size [file join $::script_dir .. models whisper-ov $n]
+    }]
+    list $::whisperov_model_files [expr {$sizes eq [lsort -integer $sizes]}]
+} -cleanup {
+    unset -nocomplain ::script_dir ::speech_engines ::whisperov_model_files ::whisperov_model_labels
+    array unset ::config
+} -match glob -result {* 1}
+
+test whisper-menu-labels "labels pair each model with its size" -setup {
+    set ::script_dir [file normalize [file join $here ..]]
+    set ::speech_engines {whisper-ov}
+    array unset ::config
+    array set ::config {speech_engine whisper-ov}
+} -body {
+    config_refresh_models
+    expr {[llength $::whisperov_model_labels] == [llength $::whisperov_model_files]
+        && [lsearch -glob $::whisperov_model_labels {*(*MB)*}] >= 0}
+} -cleanup {
+    unset -nocomplain ::script_dir ::speech_engines ::whisperov_model_files ::whisperov_model_labels
+    array unset ::config
+} -result 1
+
+cleanupTests

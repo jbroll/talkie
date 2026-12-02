@@ -261,6 +261,26 @@ proc config_dialog_refresh {args} {
     }
 }
 
+# Show "name (size)" in the whisper-ov Model menu while keeping the saved
+# value a plain dir name: optmenu supports distinct -label/-value entries.
+proc config_model_menubuttons {w} {
+    set out {}
+    foreach c [winfo children $w] {
+        if {[winfo class $c] eq "Menubutton"} { lappend out $c }
+        lappend out {*}[config_model_menubuttons $c]
+    }
+    return $out
+}
+
+proc config_model_menu_labels {} {
+    if {![winfo exists .dlg] || ![info exists ::whisperov_model_labels]} return
+    foreach w [config_model_menubuttons .dlg] {
+        if {[info exists ::${w}(varName)] && [set ::${w}(varName)] eq "config(whisperov_modelfile)"} {
+            optmenu:list $w $::whisperov_model_labels $::whisperov_model_files
+        }
+    }
+}
+
 proc config {} {
     # Refresh what the dialog shows from disk every time it opens:
     #   - config_reload picks up external edits to talkie.conf (e.g.
@@ -280,6 +300,7 @@ proc config {} {
     set config_spec [build_config_spec]
     layout-dialog-show .dlg "Talkie Configuration" $config_spec
     config_dialog_geometry
+    config_model_menu_labels
 }
 
 # Keep the Configuration dialog where the user last put it. The position is
