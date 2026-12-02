@@ -254,6 +254,7 @@ Configuration file: `$XDG_CONFIG_HOME/talkie.conf` or `~/.talkie.conf` (JSON, au
 - **sherpa_modelfile**: model directory under `models/sherpa-onnx/`; the kind (streaming/offline/CTC/whisper/...) is auto-detected.
 - **sherpa_num_threads**: CPU threads for sherpa inference (default 4). Strongly affects offline decode latency on multi-core machines.
 - **whisperov_modelfile** / **whisperov_device**: whisper-ov model directory (default `whisper-base.en-int8-ov`) and `CPU`/`NPU` device.
+- **ov_cache_dir**: OpenVINO compiled-model cache (default `~/.cache/talkie/ov`); makes repeat NPU loads seconds instead of minutes. Warm with `tools/precompile-whisper.tcl`.
 - **vad_engine**: `"threshold"` (energy) or `"silero"`. **vad_device**: `CPU`/`NPU` (Silero only). **vad_threshold** / **vad_end_threshold**: Silero Schmitt-trigger thresholds.
 - **audio_threshold**: energy-VAD threshold. **silence_seconds**: silence before finalizing. **partial_stable_seconds**: finalize a segment when a non-empty partial stays unchanged this long (external-endpoint engines; `<= 0` disables).
 - **confidence_threshold**: utterance-level confidence filter (Vosk provides it; models without confidence pass through).

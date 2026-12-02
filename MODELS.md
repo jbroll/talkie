@@ -64,6 +64,29 @@ utterance, decodes once at end-of-speech. Set `whisperov_device = NPU` to use
 the NPU; CPU remains the fallback. `whisper-large-v3-turbo-int8-ov` stays
 available as a multilingual opt-in (NPU: ~2.2 s for 26 s audio; CPU ~8.5 s).
 
+The Model dropdown lists whisper-ov models smallest-first with each
+directory's on-disk size, e.g. `whisper-base.en-int8-ov (81 MB)`. The saved
+config value stays a plain directory name.
+
+### NPU compile cache
+
+Loading a model on the NPU compiles it for the device: minutes for a large
+Whisper (large-v3 compiles in ~2 min), freezing the UI while it runs. The
+compiled graph is cached on disk so repeat loads take seconds (large-v3:
+~17 s from cache; base.en: ~2 s). The cache lives at
+`$XDG_CACHE_HOME/talkie/ov` (default `~/.cache/talkie/ov`), configured via
+`ov_cache_dir`, and is per-device (NPU/CPU compiles cache separately). All
+nine shipped models compile to ~13 GB; the cache is safe to delete at any
+time (cost: one recompile per model). Warm it up front, e.g. after adding a
+model:
+
+```bash
+LD_LIBRARY_PATH=... tclsh tools/precompile-whisper.tcl
+```
+
+(`LD_LIBRARY_PATH` as in `src/talkie.sh`; pass a glob and/or device to limit
+it: `tclsh tools/precompile-whisper.tcl "*large*" NPU`.)
+
 One-time environment setup (the critcl binding links the pip wheels):
 
 ```bash
