@@ -164,6 +164,7 @@ namespace eval ::engine {
             variable consecutive_speech 0
             variable floor_levels {}
             variable floor 1.25
+            variable floor_notes 0
 
             # Health monitoring state
             variable last_callback_time 0
@@ -261,22 +262,25 @@ namespace eval ::engine {
                 variable config
                 variable floor_levels
                 variable floor
+                variable floor_notes
                 set floor_levels {}
+                set floor_notes 0
                 set floor [expr {[info exists config(audio_threshold)] ? $config(audio_threshold) / 4.0 : 6.25}]
             }
 
-            proc note_level {level is_speech} {
+            proc note_level {level} {
                 variable floor_levels
                 variable floor
-                if {$is_speech} {
-                    return
-                }
+                variable floor_notes
+                incr floor_notes
                 lappend floor_levels $level
                 if {[llength $floor_levels] > 400} {
                     set floor_levels [lrange $floor_levels end-399 end]
                 }
-                set rank [expr {int(ceil(0.7 * [llength $floor_levels]))}]
-                set floor [lindex [lsort -real $floor_levels] [expr {$rank - 1}]]
+                if {[llength $floor_levels] >= 10} {
+                    set rank [expr {int(ceil(0.7 * [llength $floor_levels]))}]
+                    set floor [lindex [lsort -real $floor_levels] [expr {$rank - 1}]]
+                }
             }
 
             proc effective_threshold {} {
@@ -291,6 +295,7 @@ namespace eval ::engine {
                 variable last_segment_end_ms
                 variable consecutive_speech
                 variable last_vad_prob
+                variable floor_notes
 
                 set in_segment [expr {$last_speech_time != 0}]
                 set current_ms [clock milliseconds]
@@ -323,8 +328,8 @@ namespace eval ::engine {
                     set last_vad_prob -1.0
                     set threshold [effective_threshold]
                     set raw_is_speech [expr {$audiolevel > $threshold}]
-                    if {$audiolevel < $threshold} {
-                        note_level $audiolevel 0
+                    if {$floor_notes < 40 || !$raw_is_speech} {
+                        note_level $audiolevel
                     }
                 }
 

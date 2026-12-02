@@ -99,6 +99,7 @@ proc worker_reset {} {
         engine_type             critcl
         floor_levels            {}
         floor                   1.25
+        floor_notes             40
     } {
         set ::processing::worker::$var $value
     }
@@ -121,6 +122,7 @@ test engine-vad-below-threshold "energy below audio_threshold is not speech" -se
 
 test engine-vad-three-consecutive "three consecutive samples start a segment" -setup {
     worker_reset
+    set ::processing::worker::floor_notes 40
 } -body {
     list [::processing::worker::is_speech 6.0 ""] \
          [::processing::worker::is_speech 6.0 ""] \
@@ -222,8 +224,9 @@ test engine-worker-update-config "update_config stores an ordinary key" -setup {
     worker_reset
 } -body {
     ::processing::worker::update_config audio_threshold 9.5
-    set ::processing::worker::config(audio_threshold)
-} -result 9.5
+    list $::processing::worker::config(audio_threshold) \
+         $::processing::worker::floor
+} -result {9.5 2.375}
 
 test engine-worker-update-vad-threshold "update_config propagates vad_threshold to Silero" -setup {
     worker_reset
@@ -464,19 +467,55 @@ test short-segment-notifies-clear-only "suppressed segment clears display, never
 test floor-tracks-rising-room "p70 of recent non-speech sets the floor" -setup {
     worker_reset
 } -body {
-    foreach e {1.0 2.0 1.5 2.5 3.0} {
-        ::processing::worker::note_level $e 0
+    foreach e {1.0 2.0 1.5 2.5 3.0 1.0 2.0 1.5 2.5 3.0} {
+        ::processing::worker::note_level $e
     }
     set ::processing::worker::floor
 } -result 2.5
 
+test floor-keeps-seed-small-sample "floor stays seeded until the buffer holds 10 levels" -setup {
+    worker_reset
+} -body {
+    foreach e {1.0 2.0 1.5 2.5 3.0} {
+        ::processing::worker::note_level $e
+    }
+    list [llength $::processing::worker::floor_levels] $::processing::worker::floor
+} -result {5 1.25}
+
 test floor-ignores-sustained-speech "speech judgments never enter the buffer" -setup {
     worker_reset
-    ::processing::worker::note_level 2.0 0
+    foreach _ {1 2 3 4 5 6 7 8 9 10} {
+        ::processing::worker::note_level 2.0
+    }
 } -body {
-    ::processing::worker::note_level 60.0 1
+    ::processing::worker::is_speech 60.0 ""
     list [llength $::processing::worker::floor_levels] $::processing::worker::floor
-} -result {1 2.0}
+} -result {10 2.0}
+
+test floor-bootstraps-speech "the first 40 notes append even above threshold" -setup {
+    worker_reset
+    set ::processing::worker::floor_notes 0
+} -body {
+    ::processing::worker::is_speech 60.0 ""
+    list [llength $::processing::worker::floor_levels] $::processing::worker::floor_notes
+} -result {1 1}
+
+test floor-appends-subthreshold "a sub-threshold is_speech call enters the buffer" -setup {
+    worker_reset
+} -body {
+    set before [llength $::processing::worker::floor_levels]
+    ::processing::worker::is_speech 2.0 ""
+    list $before [llength $::processing::worker::floor_levels] \
+         [lindex $::processing::worker::floor_levels end]
+} -result {0 1 2.0}
+
+test floor-skips-above-threshold "an above-threshold is_speech call stays out of the buffer" -setup {
+    worker_reset
+} -body {
+    set before [llength $::processing::worker::floor_levels]
+    ::processing::worker::is_speech 60.0 ""
+    list $before [llength $::processing::worker::floor_levels]
+} -result {0 0}
 
 test silent-mic-clamps "all-zero floor clamps effective threshold at 5.0" -setup {
     worker_reset
@@ -488,10 +527,11 @@ test reset-reseeds-floor "set_transcribing 0 clears buffer and reseeds from conf
     worker_reset
     set ::processing::worker::stt_handle mock_stt
     set ::processing::worker::transcribing 1
-    ::processing::worker::note_level 9.0 0
+    ::processing::worker::note_level 9.0
 } -body {
     ::processing::worker::set_transcribing 0
-    list [llength $::processing::worker::floor_levels] $::processing::worker::floor
-} -result {0 1.25}
+    list [llength $::processing::worker::floor_levels] \
+         $::processing::worker::floor $::processing::worker::floor_notes
+} -result {0 1.25 0}
 
 cleanupTests
