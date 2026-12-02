@@ -7,6 +7,41 @@ namespace import ::tcltest::*
 set here [file dirname [file normalize [info script]]]
 source [file join $here .. .. tools calibrate-vad.tcl]
 
+namespace eval ::vadtest {
+    variable calls {}
+}
+
+proc ::vadtest::probe {data format} {
+    lappend ::vadtest::calls [string length $data]
+    set max 0
+    binary scan $data s* samples
+    foreach sample $samples {
+        set level [expr {abs($sample)}]
+        if {$level > $max} { set max $level }
+    }
+    return $max
+}
+
+proc ::vadtest::install {} {
+    namespace eval ::audio {}
+    if {[info commands ::audio::energy] ne ""} {
+        rename ::audio::energy ::vadtest::energy.orig
+    }
+    rename ::vadtest::probe ::audio::energy
+    set ::vadtest::calls {}
+}
+
+proc ::vadtest::remove {} {
+    rename ::audio::energy ::vadtest::probe
+    if {[info commands ::vadtest::energy.orig] ne ""} {
+        rename ::vadtest::energy.orig ::audio::energy
+    }
+}
+
+proc ::vadtest::samples {level count} {
+    string repeat [binary format s $level] $count
+}
+
 test separated-recommends-between "floor/speech separation yields in-between threshold" -body {
     set r [::calibrate::recommend {1.0 2.0 3.0 2.5 1.5} {40.0 50.0 45.0 60.0 42.0}]
     expr {[dict get $r threshold] > 3.0 && [dict get $r threshold] < 40.0 && [dict get $r separable]}
@@ -28,5 +63,34 @@ test all-zero-noise-refuses "silent all-zero noise floor refuses" -body {
 test good-captures-accepted "full captures with an audible floor are accepted" -body {
     ::calibrate::capture_problem [lrepeat 120 2.0] [lrepeat 200 50.0] 120 200
 } -result {}
+
+test coalesced-buffer-scores-25ms-chunks "one 200ms callback yields eight 25ms energies" \
+    -setup ::vadtest::install -cleanup ::vadtest::remove -body {
+    set buffer ""
+    foreach level {100 200 300 400 500 600 700 800} {
+        append buffer [::vadtest::samples $level 400]
+    }
+    set ::calibrate::levels {}
+    set ::calibrate::pending {}
+    set ::calibrate::chunk_bytes 800
+    ::calibrate::on_audio mock 0.0 $buffer
+    list $::calibrate::levels [lsort -unique $::vadtest::calls] \
+        [string length $::calibrate::pending]
+} -result {{100 200 300 400 500 600 700 800} 800 0}
+
+test callback-remainder-retained "short callbacks buffer until a 25ms chunk completes" \
+    -setup ::vadtest::install -cleanup ::vadtest::remove -body {
+    set first [::vadtest::samples 0 350]
+    set second [::vadtest::samples 100 100]
+    append second [::vadtest::samples 200 400]
+    set ::calibrate::levels {}
+    set ::calibrate::pending {}
+    set ::calibrate::chunk_bytes 800
+    ::calibrate::on_audio mock 0.0 $first
+    set partial [list $::calibrate::levels [string length $::calibrate::pending]]
+    ::calibrate::on_audio mock 0.1 $second
+    list $partial $::calibrate::levels [string length $::calibrate::pending] \
+        [lsort -unique $::vadtest::calls]
+} -result {{{} 700} {100 200} 100 800}
 
 cleanupTests

@@ -4,6 +4,8 @@
 namespace eval ::calibrate {
     variable levels {}
     variable done 0
+    variable pending ""
+    variable chunk_bytes 800
 }
 
 proc ::calibrate::percentile {levels pct} {
@@ -98,13 +100,24 @@ proc ::calibrate::pick_device {preferred} {
 
 proc ::calibrate::on_audio {stream timestamp data} {
     variable levels
-    lappend levels [audio::energy $data int16]
+    variable pending
+    variable chunk_bytes
+    append pending $data
+    while {[string length $pending] >= $chunk_bytes} {
+        set chunk [string range $pending 0 [expr {$chunk_bytes - 1}]]
+        set pending [string range $pending $chunk_bytes end]
+        lappend levels [audio::energy $chunk int16]
+    }
 }
 
 proc ::calibrate::capture {device rate frames seconds} {
     variable levels
     variable done
+    variable pending
+    variable chunk_bytes
     set levels {}
+    set pending {}
+    set chunk_bytes [expr {$frames * 2}]
     set done 0
     set stream [pa::open_stream -device $device -rate $rate -channels 1 \
         -frames $frames -format int16 -callback ::calibrate::on_audio]
