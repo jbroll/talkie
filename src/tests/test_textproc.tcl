@@ -272,6 +272,32 @@ test "case insensitive question mark" {
 } "What?"
 
 # ============================================================
+# Model-emitted periods are stripped; macro periods are kept
+# ============================================================
+test_section "Model Period Stripping"
+
+test "trailing model period is stripped" {
+    textproc "hello world."
+} "Hello world"
+
+test "mid-text pause periods are stripped without capitalizing" {
+    textproc "i paused. then continued."
+} "I paused then continued"
+
+test "standalone period segment types nothing" {
+    textproc "."
+} ""
+
+test "ellipsis run is stripped" {
+    textproc "wait..."
+} "Wait"
+
+test "macro period still works after stripped text" {
+    textproc "hello."
+    textproc "type period"
+} " type."
+
+# ============================================================
 # Summary
 # ============================================================
 puts "\n=========================================="

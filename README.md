@@ -207,7 +207,7 @@ echo '{"transcribing": false}' > ~/.talkie   # Stop
 The application monitors this file and updates state within 500ms.
 
 ### Voice Commands
-During transcription, speak these commands to insert punctuation and symbols. Defined in `talkie.map`, processed by `textproc.tcl`.
+During transcription, speak these commands to insert punctuation and symbols. Defined in `talkie.map`, processed by `textproc.tcl`. Periods emitted by the voice model itself (e.g. one per pause) are stripped before macros run, so dictated "period" still types `.` while model pause-periods do not.
 
 **Sentence endings** (end of utterance only): "period" → `.`, "question mark" → `?`, "exclamation mark"/"exclamation point" → `!`
 

@@ -56,6 +56,12 @@ proc textproc_apply_macros {words} {
 proc textproc {text} {
     if {$text eq ""} { return "" }
 
+    # Strip periods emitted by the voice model (pause artifacts like
+    # "Hello. World."). A deliberate "." from the "period" voice macro
+    # is added later by textproc_apply_macros, so it survives this.
+    set text [string trim [regsub -all {\s+} [string map {. ""} $text] " "]]
+    if {$text eq ""} { return "" }
+
     set items [textproc_apply_macros [split $text]]
     set result $::textproc_prefix
     set prev_attach ""
