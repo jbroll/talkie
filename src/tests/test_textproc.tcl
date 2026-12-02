@@ -297,6 +297,22 @@ test "macro period still works after stripped text" {
     textproc "type period"
 } " type."
 
+test "decimal point between digits is preserved" {
+    textproc "pi is about 3.14 today"
+} "Pi is about 3.14 today"
+
+test "version number dots are preserved" {
+    textproc "version 2.0 is out"
+} "Version 2.0 is out"
+
+test "trailing period after a number is stripped" {
+    textproc "i count 5."
+} "I count 5"
+
+test "dotted chain keeps every dot" {
+    textproc "server 1.2.3 down"
+} "Server 1.2.3 down"
+
 # ============================================================
 # Summary
 # ============================================================

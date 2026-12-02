@@ -53,13 +53,21 @@ proc textproc_apply_macros {words} {
     return $result
 }
 
+proc textproc_strip_periods {text} {
+    # Drop every "." except a decimal point (digit on both sides).
+    # Guarded loop: "1.2.3" needs two passes since matches consume digits.
+    set dot [format %c 1]
+    while {[regsub {(\d)[.](\d)} $text "\\1$dot\\2" text]} {}
+    return [string map [list . "" $dot .] $text]
+}
+
 proc textproc {text} {
     if {$text eq ""} { return "" }
 
     # Strip periods emitted by the voice model (pause artifacts like
     # "Hello. World."). A deliberate "." from the "period" voice macro
     # is added later by textproc_apply_macros, so it survives this.
-    set text [string trim [regsub -all {\s+} [string map {. ""} $text] " "]]
+    set text [string trim [regsub -all {\s+} [textproc_strip_periods $text] " "]]
     if {$text eq ""} { return "" }
 
     set items [textproc_apply_macros [split $text]]
