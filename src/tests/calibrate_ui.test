@@ -1,0 +1,100 @@
+#!/usr/bin/env tclsh
+# calibrate_ui.test - Calibrate button + apply logic for audio_threshold.
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+lappend auto_path [file join $::env(HOME) .local lib tcllib2.0]
+::tcl::tm::path add [file join $::env(HOME) lib tcl8 site-tcl]
+package require jbr::unix
+package require json
+
+set ::env(XDG_CONFIG_HOME) [file join /tmp/opencode calibrate-ui-test]
+file mkdir $::env(XDG_CONFIG_HOME)
+file delete -force [file join $::env(XDG_CONFIG_HOME) talkie.conf]
+
+source [file join $here .. config.tcl]
+source [file join $here .. .. tools calibrate-vad.tcl]
+
+test calibrate-apply-sets-threshold "separated levels set audio_threshold" -setup {
+    array unset ::config
+    config_load
+} -body {
+    set r [calibrate_apply_threshold {1.0 2.0 3.0 2.5 1.5} {40.0 50.0 45.0 60.0 42.0} 10 10]
+    list [dict get $r ok] [expr {$::config(audio_threshold) > 3.0 && $::config(audio_threshold) < 40.0}]
+} -result {1 1}
+
+test calibrate-apply-refuses-overlap "overlapping levels leave audio_threshold alone" -setup {
+    array unset ::config
+    config_load
+    set before $::config(audio_threshold)
+} -body {
+    set r [calibrate_apply_threshold {1.0 20.0 40.0 35.0} {5.0 30.0 45.0 50.0} 8 8]
+    list [dict get $r ok] [expr {$::config(audio_threshold) == $before}]
+} -result {0 1}
+
+test calibrate-apply-writes-atomically "apply rewrites config via temp+rename and backs up the prior file" -setup {
+    array unset ::config
+    config_load
+    set ::config(audio_threshold) 11.0
+    config_save
+    set ::calconf [::calibrate::config_path]
+    file delete -force $::calconf.bak
+    set ::calbefore [::calibrate::slurp $::calconf]
+} -cleanup {
+    unset -nocomplain ::calconf ::calbefore
+} -body {
+    set r [calibrate_apply_threshold {1.0 2.0 3.0 2.5 1.5} {40.0 50.0 45.0 60.0 42.0} 10 10]
+    set written [json::json2dict [::calibrate::slurp $::calconf]]
+    list [dict get $r ok] [file exists $::calconf] [file exists $::calconf.bak] \
+        [expr {[::calibrate::slurp $::calconf.bak] eq $::calbefore}] \
+        [expr {[dict get $written audio_threshold] == $::config(audio_threshold)}] \
+        [expr {[dict get $written audio_threshold] != 11.0}]
+} -result {1 1 1 1 1 1}
+
+test calibrate-apply-write-failure-returns-error "write failure returns ok 0 with a reason instead of throwing" -setup {
+    array unset ::config
+    config_load
+    set ::saved_xdg $::env(XDG_CONFIG_HOME)
+    set ::blocked [file join /tmp/opencode calibrate-ui-blocked-dir]
+    file delete -force $::blocked
+    set fh [open $::blocked w]
+    close $fh
+    set ::env(XDG_CONFIG_HOME) $::blocked
+} -cleanup {
+    set ::env(XDG_CONFIG_HOME) $::saved_xdg
+    file delete -force $::blocked
+    unset -nocomplain ::saved_xdg ::blocked
+} -body {
+    set before $::config(audio_threshold)
+    set r [calibrate_apply_threshold {1.0 2.0 3.0 2.5 1.5} {40.0 50.0 45.0 60.0 42.0} 10 10]
+    list [dict get $r ok] [expr {[dict get $r reason] ne ""}] \
+        [expr {$::config(audio_threshold) == $before}]
+} -result {0 1 1}
+
+if {[catch {package require Tk}]} {
+    set tkAvailable 0
+} else {
+    set tkAvailable 1
+    source [file join $here .. ui-layout.tcl]
+}
+testConstraint tk $tkAvailable
+
+test calibrate-button-present "build_config_spec has a Calibrate button" -constraints tk -setup {
+    set ::config(speech_engine) sherpa-onnx
+    set ::config(vad_engine) threshold
+} -body {
+    set spec [build_config_spec]
+    expr {[string first "Calibrate" $spec] >= 0 && [string first "calibrate_audio_threshold" $spec] >= 0}
+} -result 1
+
+test calibrate-button-hidden-silero "Calibrate button is hidden when vad_engine is silero" -constraints tk -setup {
+    set ::config(speech_engine) sherpa-onnx
+    set ::config(vad_engine) silero
+} -cleanup {
+    set ::config(vad_engine) threshold
+} -body {
+    expr {[string first "Calibrate" [build_config_spec]] < 0}
+} -result 1
+
+cleanupTests

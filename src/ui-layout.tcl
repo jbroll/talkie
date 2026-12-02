@@ -180,6 +180,9 @@ proc build_config_spec {} {
 
     # Threshold options
     lappend config_spec @ "Audio Threshold" @ :config(audio_threshold) -width 10 <--> config(audio_threshold) -from 1.0 -to 100.0 -resolution 1.0 &
+    if {[info exists ::config(vad_engine)] && $::config(vad_engine) eq "threshold"} {
+        lappend config_spec ! Calibrate -command calibrate_audio_threshold -width 12 &
+    }
 
     # VAD Engine options
     lappend config_spec @ "" - &
@@ -193,6 +196,55 @@ proc build_config_spec {} {
     }
 
     return $config_spec
+}
+
+proc calibrate_audio_threshold {} {
+    if {[info exists ::calibrating] && $::calibrating} {
+        tk_messageBox -type ok -icon info -title Calibrate -message "Calibration is already running."
+        return
+    }
+    set ::calibrating 1
+    set was_transcribing [expr {[info exists ::transcribing] ? $::transcribing : 0}]
+    try {
+        if {$was_transcribing} {
+            set ::transcribing false
+            after 100
+        }
+        if {[catch {package require pa} err] || [catch {package require audio} err]} {
+            tk_messageBox -type ok -icon error -title Calibrate -message "Microphone access unavailable: $err"
+            return
+        }
+        lassign [::calibrate::pick_device $::config(input_device)] device rate
+        if {$device eq ""} {
+            tk_messageBox -type ok -icon error -title Calibrate -message "No input device found."
+            return
+        }
+        set frames [expr {int($rate * 0.025)}]
+        tk_messageBox -type ok -icon info -title Calibrate -message "Keep quiet: recording 3s of room silence."
+        if {[catch {set noise [::calibrate::capture $device $rate $frames 3.0]} err]} {
+            tk_messageBox -type ok -icon error -title Calibrate -message "Capture failed: $err"
+            return
+        }
+        tk_messageBox -type ok -icon info -title Calibrate -message "Read aloud for 5s after pressing OK."
+        if {[catch {set speech [::calibrate::capture $device $rate $frames 5.0]} err]} {
+            tk_messageBox -type ok -icon error -title Calibrate -message "Capture failed: $err"
+            return
+        }
+        set r [calibrate_apply_threshold $noise $speech \
+            [expr {int(3.0 * $rate / $frames)}] [expr {int(5.0 * $rate / $frames)}]]
+        if {[dict get $r ok]} {
+            tk_messageBox -type ok -icon info -title Calibrate -message \
+                [format "audio_threshold set to %.2f" [dict get [dict get $r result] threshold]]
+        } else {
+            tk_messageBox -type ok -icon warning -title Calibrate -message \
+                "[dict get $r reason]. Recommendation: use Silero VAD."
+        }
+    } finally {
+        if {$was_transcribing} {
+            set ::transcribing true
+        }
+        set ::calibrating 0
+    }
 }
 
 # Rebuild config dialog when engine changes (if dialog is open)

@@ -103,6 +103,9 @@ source [file join $script_dir engine.tcl]
 source [file join $script_dir output.tcl]
 source [file join $script_dir audio.tcl]
 
+# Calibration math + mic capture (also used by tools/calibrate-vad.tcl)
+source [file join [file dirname $::script_dir] tools calibrate-vad.tcl]
+
 # Model paths - see CLAUDE.md "Vosk Model Data" section
 set models_dir [file join [file dirname $::script_dir] models vosk]
 set base_model_dir [file join $models_dir vosk-model-en-us-0.22-lgraph]  ;# Base model (reference)

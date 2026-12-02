@@ -182,6 +182,23 @@ proc config_processing_change {name1 name2 op} {
     }
 }
 
+proc calibrate_apply_threshold {noise speech noise_expected speech_expected} {
+    set problem [::calibrate::capture_problem $noise $speech $noise_expected $speech_expected]
+    if {$problem ne ""} { return [dict create ok 0 reason $problem] }
+    set result [::calibrate::recommend $noise $speech]
+    if {![dict get $result separable]} {
+        return [dict create ok 0 reason "cannot separate speech from noise" result $result]
+    }
+    set threshold [dict get $result threshold]
+    if {[catch {
+        ::calibrate::save_threshold [::calibrate::config_path] [array get ::config] $threshold
+    } err]} {
+        return [dict create ok 0 reason $err result $result]
+    }
+    set ::config(audio_threshold) $threshold
+    return [dict create ok 1 result $result]
+}
+
 proc config_engine_change {args} {
     # Hot-swap engine without restart
     # Stop transcription first to avoid race conditions
