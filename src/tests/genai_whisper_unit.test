@@ -5,6 +5,7 @@ namespace import ::tcltest::*
 
 set here [file dirname [file normalize [info script]]]
 lappend auto_path [file join $here .. genai lib]
+lappend auto_path [file join $::env(HOME) .local lib tcllib2.0]
 
 package require genai
 
@@ -43,5 +44,67 @@ test create-bad-rate "create rejects non-positive rate" -setup {
 } -cleanup {
     file delete -force /tmp/opencode/fake-whisper3
 } -returnCodes error -match glob -result {*rate*}
+
+test create-forwards-cache-dir "create_whisper forwards -cache_dir to the recognizer" -setup {
+    file mkdir /tmp/opencode/fake-whisper-cache
+    foreach f {openvino_encoder_model.xml openvino_decoder_model.xml} {
+        close [open [file join /tmp/opencode/fake-whisper-cache $f] w]
+    }
+    rename genai::create_whisper_recognizer genai::_real_recognizer
+    proc genai::create_whisper_recognizer {args} { set ::seen_rec_args $args; return fake_handle }
+} -body {
+    genai::create_whisper -path /tmp/opencode/fake-whisper-cache -rate 44100 \
+        -device CPU -cache_dir /tmp/opencode/ov-cache-x
+    set ::seen_rec_args
+} -cleanup {
+    rename genai::create_whisper_recognizer {}
+    rename genai::_real_recognizer genai::create_whisper_recognizer
+    file delete -force /tmp/opencode/fake-whisper-cache
+    unset -nocomplain ::seen_rec_args
+} -match glob -result {*-cache_dir /tmp/opencode/ov-cache-x*}
+
+test create-omits-empty-cache-dir "create_whisper omits -cache_dir when unset" -setup {
+    file mkdir /tmp/opencode/fake-whisper-nocache
+    foreach f {openvino_encoder_model.xml openvino_decoder_model.xml} {
+        close [open [file join /tmp/opencode/fake-whisper-nocache $f] w]
+    }
+    rename genai::create_whisper_recognizer genai::_real_recognizer
+    proc genai::create_whisper_recognizer {args} { set ::seen_rec_args $args; return fake_handle }
+} -body {
+    genai::create_whisper -path /tmp/opencode/fake-whisper-nocache -rate 44100
+    expr {[lsearch -exact $::seen_rec_args -cache_dir] < 0}
+} -cleanup {
+    rename genai::create_whisper_recognizer {}
+    rename genai::_real_recognizer genai::create_whisper_recognizer
+    file delete -force /tmp/opencode/fake-whisper-nocache
+    unset -nocomplain ::seen_rec_args
+} -result 1
+
+# --- stt dispatch: whisper-ov cache wiring --------------------------------
+
+source [file join $here .. stt.tcl]
+
+test stt-whisper-forwards-cache-dir "stt::create whisper-ov forwards ov_cache_dir" -setup {
+    rename ::genai::create_whisper ::genai::_real_create
+    proc ::genai::create_whisper {args} { return $args }
+} -body {
+    stt::create whisper-ov /nonexistent 16000 [dict create ov_cache_dir /tmp/opencode/ovc-stt]
+} -cleanup {
+    rename ::genai::create_whisper {}
+    rename ::genai::_real_create ::genai::create_whisper
+    file delete -force /tmp/opencode/ovc-stt
+} -match glob -result {*-cache_dir /tmp/opencode/ovc-stt*}
+
+test stt-whisper-omits-cache-dir "stt::create whisper-ov omits -cache_dir without ov_cache_dir" -setup {
+    rename ::genai::create_whisper ::genai::_real_create
+    proc ::genai::create_whisper {args} { set ::seen_create_args $args; return fake_handle }
+} -body {
+    stt::create whisper-ov /nonexistent 16000 {}
+    expr {[lsearch -exact $::seen_create_args -cache_dir] < 0}
+} -cleanup {
+    rename ::genai::create_whisper {}
+    rename ::genai::_real_create ::genai::create_whisper
+    unset -nocomplain ::seen_create_args
+} -result 1
 
 cleanupTests

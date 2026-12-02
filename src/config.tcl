@@ -37,6 +37,9 @@ proc config_save {args} {
 }
 
 proc config_load {} {
+    set cache_root [expr {[info exists ::env(XDG_CACHE_HOME)] && $::env(XDG_CACHE_HOME) ne ""
+        ? $::env(XDG_CACHE_HOME)
+        : [file join $::env(HOME) .cache]}]
     array set ::config [list {*}{
         window_x                   100
         window_y                   100
@@ -63,6 +66,7 @@ proc config_load {} {
         vad_device                 CPU
         vad_threshold              0.5
         vad_end_threshold          0.35
+        ov_cache_dir               [file join $cache_root talkie ov]
     } {*}[array get ::config]]
 
     set file [config_file]

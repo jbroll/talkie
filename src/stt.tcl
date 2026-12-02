@@ -43,6 +43,13 @@ proc ::stt::create {engine_name model_path rate {cfg {}}} {
             # NPU requires linux-npu-driver >= 1.39.1 with the compiler .so
             # files next to libze_intel_npu.so (docs/npu-matrix-2026-11-28.md).
             lappend opts -device $device
+            # Compiled-model cache: an NPU compile of a large Whisper takes
+            # minutes, and without this it repeats on every engine swap.
+            if {[dict exists $cfg ov_cache_dir] && [dict get $cfg ov_cache_dir] ne ""} {
+                set cache [dict get $cfg ov_cache_dir]
+                file mkdir $cache
+                lappend opts -cache_dir $cache
+            }
             return [genai::create_whisper -path $model_path {*}$opts]
         }
         default { error "::stt::create: unknown engine $engine_name" }

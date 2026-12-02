@@ -7,7 +7,7 @@ proc genai::detect_whisper_dir {dir} {
 
 # Create a Whisper recognizer handle for an OpenVINO IR model directory.
 proc genai::create_whisper {args} {
-    array set o {-path "" -rate 16000 -device CPU -language en -task transcribe}
+    array set o {-path "" -rate 16000 -device CPU -language en -task transcribe -cache_dir ""}
     array set o $args
     # English-only models have no language/task tokens: omit them (empty =
     # no kwarg). Applies to OpenAI .en and distil .en model dirs.
@@ -26,5 +26,6 @@ proc genai::create_whisper {args} {
         }
     }
     return [genai::create_whisper_recognizer -path $o(-path) -rate $o(-rate) \
-        -device $o(-device) -language $o(-language) -task $o(-task)]
+        -device $o(-device) -language $o(-language) -task $o(-task) \
+        {*}[expr {$o(-cache_dir) ne "" ? [list -cache_dir $o(-cache_dir)] : {}}]]
 }

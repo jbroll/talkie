@@ -27,6 +27,7 @@ namespace eval genai {}
 critcl::ccode {
 #include <tcl.h>
 #include <openvino/genai/whisper_pipeline.hpp>
+#include <openvino/runtime/properties.hpp>
 #include <openvino/genai/automatic_speech_recognition/generation_config.hpp>
 #include <string.h>
 #include <stdlib.h>
@@ -147,6 +148,7 @@ static int GenaiCreateRecognizerCmd(ClientData cd, Tcl_Interp *interp, int objc,
     /* NPU needs linux-npu-driver >= 1.39.1 with the compiler .so files next
      * to libze_intel_npu.so (see docs/npu-matrix-2026-11-28.md). */
     const char *path = NULL, *device = "CPU", *language = "en", *task = "transcribe";
+    const char *cache_dir = NULL;
     int rate = 16000;
     for (int i = 1; i < objc; i++) {
         const char *opt = Tcl_GetString(objv[i]);
@@ -155,6 +157,7 @@ static int GenaiCreateRecognizerCmd(ClientData cd, Tcl_Interp *interp, int objc,
         else if (strcmp(opt, "-device") == 0 && i+1 < objc)   device = Tcl_GetString(objv[++i]);
         else if (strcmp(opt, "-language") == 0 && i+1 < objc) language = Tcl_GetString(objv[++i]);
         else if (strcmp(opt, "-task") == 0 && i+1 < objc)     task = Tcl_GetString(objv[++i]);
+        else if (strcmp(opt, "-cache_dir") == 0 && i+1 < objc) cache_dir = Tcl_GetString(objv[++i]);
         else if (strcmp(opt, "-rate") == 0 && i+1 < objc) {
             if (Tcl_GetDoubleFromObj(interp, objv[++i], &d) != TCL_OK) return TCL_ERROR;
             rate = (int)d;
@@ -172,7 +175,12 @@ static int GenaiCreateRecognizerCmd(ClientData cd, Tcl_Interp *interp, int objc,
         ctx->interp = interp; ctx->rate = rate; ctx->closed = 0;
         strncpy(ctx->language, language ? language : "en", sizeof(ctx->language) - 1);
         strncpy(ctx->task, task ? task : "transcribe", sizeof(ctx->task) - 1);
-        ctx->pipe = new ov::genai::WhisperPipeline(std::string(path), std::string(device));
+        if (cache_dir && cache_dir[0] != '\0') {
+            ctx->pipe = new ov::genai::WhisperPipeline(std::string(path), std::string(device),
+                                                       ov::cache_dir(std::string(cache_dir)));
+        } else {
+            ctx->pipe = new ov::genai::WhisperPipeline(std::string(path), std::string(device));
+        }
     
     } catch (const std::exception& e) {
         if (ctx) {
