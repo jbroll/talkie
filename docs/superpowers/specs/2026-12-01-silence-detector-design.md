@@ -46,3 +46,13 @@ Calibrator report (printed, not stored): noise `p50`/`p99`/`max`, speech `p10`/`
 - Full suite via `run-tests.sh`, 0 failures.
 
 Calls I made: threshold formula constants; 3s silence sample; blocklist membership; deleting (not wiring) the dead knobs. Challenge any of these against the finished document.
+
+## Addendum 2026-12-01: adaptive floor (approved follow-up)
+
+The fixed calibrated threshold is replaced by a worker-tracked noise floor; the calibrator seeds it instead of setting the tripwire.
+
+- Worker keeps the last 400 chunk energies (~10s at 25ms) and sets `floor` to their p70, recomputed per chunk.
+- A chunk's level enters the buffer only when judged non-speech by the current effective threshold; the first 40 chunks after init/reset always enter, so the floor seeds itself.
+- Effective threshold is `max(floor * 4.0, 5.0)`. The 4x matches the calibrator margin; the 5.0 floor stops a silent mic from gating everything as speech.
+- `audio_threshold` keeps its config key, UI row, and Calibrate button: it is now the seed (`floor` initializes to `audio_threshold / 4`, reproducing exactly today's behavior on day one) and the manual fallback. No new config keys; adaptation constants stay hardcoded like the 3-chunk onset rule.
+- Silero path, onset rule, spike suppression, silence/min gates, blocklist: unchanged.
