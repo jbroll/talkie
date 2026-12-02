@@ -129,6 +129,7 @@ proc final_text {text confidence {vosk_ms 0}} {
     set final_text_lines [$::final cget -height]
 
     set timestamp [clock format [clock seconds] -format "%H:%M:%S"]
+    puts stderr "FINAL: ($confidence) $text"
 
     if {$::final_text_count >= $final_text_lines } {
         $::final delete 1.0 2.0
