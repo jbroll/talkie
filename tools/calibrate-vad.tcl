@@ -40,6 +40,22 @@ proc ::calibrate::recommend {noise_levels speech_levels} {
         separable [expr {$threshold < $speech_p10 ? 1 : 0}]]
 }
 
+proc ::calibrate::capture_problem {noise speech noise_expected speech_expected} {
+    foreach {label levels expected} [list noise $noise $noise_expected speech $speech $speech_expected] {
+        set got [llength $levels]
+        if {$got == 0} {
+            return "$label capture returned no chunks (expected about $expected)"
+        }
+        if {$got < $expected / 2.0} {
+            return "$label capture short: got $got of about $expected chunks"
+        }
+    }
+    if {[maximum $noise] <= 0.0} {
+        return "noise floor is silent (max 0.0); check microphone input"
+    }
+    return ""
+}
+
 proc ::calibrate::config_path {} {
     if {[info exists ::env(XDG_CONFIG_HOME)] && $::env(XDG_CONFIG_HOME) ne ""} {
         return [file join $::env(XDG_CONFIG_HOME) talkie.conf]
@@ -118,8 +134,9 @@ proc ::calibrate::save_threshold {path cfg threshold} {
 
 proc ::calibrate::main {} {
     set here [file dirname [file normalize [info script]]]
-    lappend auto_path [file join $here .. src pa lib pa]
-    lappend auto_path [file join $here .. src audio lib audio]
+    lappend ::auto_path [file join $::env(HOME) .local lib tcllib2.0]
+    lappend ::auto_path [file join $here .. src pa lib pa]
+    lappend ::auto_path [file join $here .. src audio lib audio]
     package require json
     package require pa
     package require audio
@@ -156,6 +173,13 @@ proc ::calibrate::main {} {
     puts "Recording 5s of prompted speech."
     set speech [capture $device $rate $frames 5.0]
     puts "Captured [llength $speech] speech chunks."
+
+    set problem [capture_problem $noise $speech \
+        [expr {int(3.0 * $rate / $frames)}] [expr {int(5.0 * $rate / $frames)}]]
+    if {$problem ne ""} {
+        puts stderr "calibrate-vad: $problem"
+        exit 1
+    }
 
     set result [recommend $noise $speech]
     set threshold [dict get $result threshold]
