@@ -1,0 +1,20 @@
+#!/usr/bin/env tclsh
+# vad_calibration.test - calibrator math core, no microphone required.
+
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+source [file join $here .. .. tools calibrate-vad.tcl]
+
+test separated-recommends-between "floor/speech separation yields in-between threshold" -body {
+    set r [::calibrate::recommend {1.0 2.0 3.0 2.5 1.5} {40.0 50.0 45.0 60.0 42.0}]
+    expr {[dict get $r threshold] > 3.0 && [dict get $r threshold] < 40.0 && [dict get $r separable]}
+} -result 1
+
+test overlap-refuses "overlapping floor/speech refuses" -body {
+    set r [::calibrate::recommend {1.0 20.0 40.0 35.0} {5.0 30.0 45.0 50.0}]
+    dict get $r separable
+} -result 0
+
+cleanupTests
