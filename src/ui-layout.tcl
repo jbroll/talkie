@@ -71,6 +71,7 @@ array set ::config {
     vad_device                CPU
     vad_threshold             0.5
     vad_end_threshold         0.35
+    vad_storm_seconds         30
 }
 
 # UI initializaiton and callbacks -----------------------------------
@@ -99,6 +100,14 @@ set TranscribingButtonLabel { Start "Stop " }
 set is_speech 0
 set SpeechStatusColor { lightblue #40C040 }
 
+# VAD storm indicator: 0 calm (blank), 1 segment stuck active (red STORM)
+set vad_storm 0
+set StormColors { gray #FF6B6B }
+proc vad_storm_label { value } {
+    if {!$value} { return "" }
+    return "STORM"
+}
+
 # Initialize threshold global
 set ::audio_threshold 25.0
 
@@ -121,7 +130,7 @@ grid [row .w -sticky news {
     @ Audio: -text :audiolevel!audiolevel -bg :audiolevel&AudioRanges   -width 13
     @ "" -text :vad_prob!vad_prob_label -bg :is_speech@SpeechStatusColor -width 11
     @ Buf:   -text :buffer_health!health_label -bg :buffer_health&HealthColors -width 13
-    @ "" -width 5
+    @ "" -text :vad_storm!vad_storm_label -bg :vad_storm@StormColors -width 7
     ! Config -command config
     ! Quit -command quit                              &
     text ::final   -width 60 -height 10 - - - - - - - &

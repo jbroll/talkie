@@ -256,6 +256,7 @@ Configuration file: `$XDG_CONFIG_HOME/talkie.conf` or `~/.talkie.conf` (JSON, au
 - **whisperov_modelfile** / **whisperov_device**: whisper-ov model directory (default `whisper-base.en-int8-ov`) and `CPU`/`NPU` device.
 - **ov_cache_dir**: OpenVINO compiled-model cache (default `~/.cache/talkie/ov`); makes repeat NPU loads seconds instead of minutes. Warm with `tools/precompile-whisper.tcl`.
 - **vad_engine**: `"threshold"` (energy) or `"silero"`. **vad_device**: `CPU`/`NPU` (Silero only). **vad_threshold** / **vad_end_threshold**: Silero Schmitt-trigger thresholds.
+- **vad_storm_seconds**: a segment active longer than this (default 30s) lights the red STORM lamp in the meter row and logs `VAD-STORM` once; clearing on segment end. VAD decisions are otherwise logged on state change only (see `~/.talkie.log`).
 - **audio_threshold**: energy-VAD threshold. **silence_seconds**: silence before finalizing. **partial_stable_seconds**: finalize a segment when a non-empty partial stays unchanged this long (external-endpoint engines; `<= 0` disables).
 - **confidence_threshold**: utterance-level confidence filter (Vosk provides it; models without confidence pass through).
 - **lookback_seconds**, **spike_suppression_seconds**, **min_duration**, **typing_delay_ms**: as named.

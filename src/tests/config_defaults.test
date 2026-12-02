@@ -28,6 +28,12 @@ test default-sherpa-modelfile "sherpa_modelfile defaults to parakeet-ctc" -body 
     set ::config(sherpa_modelfile)
 } -result sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8
 
+test default-storm-seconds "vad_storm_seconds defaults to 30" -body {
+    array unset ::config
+    config_load
+    set ::config(vad_storm_seconds)
+} -result 30
+
 test saved-engine-wins "existing user config keeps its saved engine/model" -setup {
     array unset ::config
     config_load

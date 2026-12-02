@@ -66,6 +66,7 @@ proc config_load {} {
         vad_device                 CPU
         vad_threshold              0.5
         vad_end_threshold          0.35
+        vad_storm_seconds          30
     } ov_cache_dir [file join $cache_root talkie ov] {*}[array get ::config]]
 
     set file [config_file]

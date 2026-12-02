@@ -177,6 +177,10 @@ namespace eval ::engine {
             # Last Silero VAD probability (-1.0 = not using Silero)
             variable last_vad_prob -1.0
 
+            # Storm detection: a segment active too long fires once per segment
+            variable storm_logged 0
+            variable last_log_sig ""
+
             # Finalization state
             variable self_endpoint 0          ;# 1 if engine self-detects end-of-utterance
             variable last_partial_text ""     ;# last partial seen (for stability endpoint)
@@ -368,6 +372,22 @@ namespace eval ::engine {
                 return $is_speech
             }
 
+            proc vad_storm {timestamp} {
+                variable last_speech_time
+                variable this_speech_time
+                variable config
+                variable storm_logged
+                if {$last_speech_time == 0} { return 0 }
+                set limit [expr {[info exists config(vad_storm_seconds)]
+                    ? $config(vad_storm_seconds) : 30}]
+                if {($timestamp - $this_speech_time) <= $limit} { return 0 }
+                if {!$storm_logged} {
+                    puts stderr "VAD-STORM: segment active [expr {int($timestamp - $this_speech_time)}]s without end (limit ${limit}s)"
+                    set storm_logged 1
+                }
+                return 1
+            }
+
             # Process audio chunk from audio worker
             proc process_audio {timestamp data {submit_ms 0}} {
                 variable this_speech_time
@@ -386,6 +406,8 @@ namespace eval ::engine {
                 variable level_change_count
                 variable backlog_skip_count
                 variable last_vad_prob
+                variable storm_logged
+                variable last_log_sig
 
                 try {
                     # Skip stale audio chunks (>500ms old)
@@ -427,15 +449,20 @@ namespace eval ::engine {
                     set now [clock milliseconds]
                     if {$now - $last_ui_update_time >= 200} {
                         set threshold $config(audio_threshold)
-                        thread::send -async $main_tid [list ::engine::update_ui $audiolevel $speech $threshold $last_vad_prob]
+                        set seg [expr {$last_speech_time != 0 ? "IN" : "out"}]
+                        set storm [vad_storm $timestamp]
+                        thread::send -async $main_tid [list ::engine::update_ui $audiolevel $speech $threshold $last_vad_prob $storm]
                         set last_ui_update_time $now
-                        # Debug: show Silero probability when active
-                        if {[info exists config(vad_engine)] && $config(vad_engine) eq "silero"} {
-                            set seg [expr {$last_speech_time != 0 ? "IN" : "out"}]
-                            puts stderr "VAD prob=[format %.3f $last_vad_prob] energy=[format %.1f $audiolevel] speech=$speech seg=$seg"
-                        } elseif {$last_speech_time != 0} {
-                            puts stderr "VAD: in_segment=1 level=$audiolevel thresh=$threshold speech=$speech"
+                        # Log VAD decisions on state change only, not every chunk
+                        set sig "$speech:$seg"
+                        if {$last_log_sig ne "" && $sig ne $last_log_sig} {
+                            if {$last_vad_prob >= 0} {
+                                puts stderr "VAD prob=[format %.3f $last_vad_prob] energy=[format %.1f $audiolevel] speech=$speech seg=$seg"
+                            } else {
+                                puts stderr "VAD speech=$speech seg=$seg level=$audiolevel thresh=$threshold"
+                            }
                         }
+                        set last_log_sig $sig
                     }
 
                     if {$transcribing} {
@@ -514,6 +541,10 @@ namespace eval ::engine {
 
                                 set last_speech_time 0
                                 set last_partial_text ""
+                                if {$storm_logged} {
+                                    puts stderr "VAD-STORM-CLEARED"
+                                    set storm_logged 0
+                                }
                             }
                         }
                     }
@@ -666,11 +697,12 @@ namespace eval ::engine {
     }
 
     # Called from worker thread to update UI variables
-    proc update_ui {audiolevel is_speech threshold {vad_prob -1.0}} {
+    proc update_ui {audiolevel is_speech threshold {vad_prob -1.0} {storm 0}} {
         set ::audiolevel $audiolevel
         set ::is_speech $is_speech
         set ::audio_threshold $threshold
         set ::vad_prob $vad_prob
+        set ::vad_storm $storm
     }
 
     # Initialize engine with decoupled audio capture

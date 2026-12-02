@@ -73,6 +73,7 @@ proc worker_reset {} {
         min_duration               0.0
         audio_chunk_seconds        0.1
         lookback_seconds           0.5
+        vad_storm_seconds          30
     }
     foreach {var value} {
         last_speech_time        0
@@ -90,6 +91,8 @@ proc worker_reset {} {
         last_callback_time      0
         last_audiolevel         0.0
         level_change_count      0
+        storm_logged            0
+        last_log_sig            {}
         main_tid                main
         output_tid              output
         self_endpoint           0
@@ -567,5 +570,118 @@ test reset-reseeds-floor "set_transcribing 0 clears buffer and reseeds from conf
     list [llength $::processing::worker::floor_levels] \
          $::processing::worker::floor $::processing::worker::floor_notes
 } -result {0 1.25 0}
+
+# --- VAD storm detection + quiet logging -----------------------------------
+
+proc ui_updates {} {
+    set out {}
+    foreach call [::thread::calls] {
+        set script [dict get $call script]
+        if {[string match "::*engine::update_ui*" $script]} { lappend out $script }
+    }
+    return $out
+}
+
+test vad-storm-off-outside-segment "no segment means storm=0 in the UI update" -setup {
+    worker_reset
+    set ::processing::worker::config(vad_storm_seconds) 30
+} -body {
+    set ::audio::test_energy 0.0
+    capture_stderr {::processing::worker::process_audio 1000.0 chunk}
+    lindex [lindex [ui_updates] 0] end
+} -result 0
+
+test vad-storm-on-in-long-segment "segment older than vad_storm_seconds sets storm=1" -setup {
+    worker_reset
+    set ::processing::worker::config(vad_storm_seconds) 30
+    set ::processing::worker::this_speech_time 0.0
+    set ::processing::worker::last_speech_time 999.0
+} -body {
+    set ::audio::test_energy 10.0
+    set log [capture_stderr {::processing::worker::process_audio 1000.0 chunk}]
+    list [lindex [lindex [ui_updates] 0] end] \
+         [regexp -all {VAD-STORM} $log]
+} -result {1 1}
+
+test vad-storm-logged-once "a sustained storm logs VAD-STORM only once" -setup {
+    worker_reset
+    set ::processing::worker::config(vad_storm_seconds) 30
+    set ::processing::worker::this_speech_time 0.0
+    set ::processing::worker::last_speech_time 999.0
+} -body {
+    set ::audio::test_energy 10.0
+    set log [capture_stderr {
+        foreach ts {1000.0 1000.1 1000.2} {
+            set ::processing::worker::last_ui_update_time 0
+            ::processing::worker::process_audio $ts chunk
+        }
+    }]
+    regexp -all {VAD-STORM} $log
+} -result 1
+
+test vad-storm-clears-after-segment "ending the segment clears the storm flag" -setup {
+    worker_reset
+    set ::processing::worker::config(vad_storm_seconds) 30
+    set ::processing::worker::this_speech_time 0.0
+    set ::processing::worker::last_speech_time 999.0
+} -body {
+    set ::audio::test_energy 10.0
+    capture_stderr {::processing::worker::process_audio 1000.0 chunk}
+    set ::processing::worker::last_speech_time 0
+    ::thread::clear_calls
+    set ::processing::worker::last_ui_update_time 0
+    set ::audio::test_energy 0.0
+    capture_stderr {::processing::worker::process_audio 1001.0 chunk}
+    lindex [lindex [ui_updates] 0] end
+} -result 0
+
+test vad-log-quiet-when-steady "unchanged speech state logs no VAD lines" -setup {
+    worker_reset
+} -body {
+    set ::audio::test_energy 0.0
+    set log [capture_stderr {
+        foreach ts {1000.0 1000.3 1000.6} {
+            set ::processing::worker::last_ui_update_time 0
+            ::processing::worker::process_audio $ts chunk
+        }
+    }]
+    regexp -all {VAD[: ]} $log
+} -result 0
+
+test vad-silero-quiet-when-steady "steady silero state logs no VAD lines" -setup {
+    worker_reset
+    set ::processing::worker::config(vad_engine) silero
+    namespace eval ::vad::silero {}
+    proc ::vad::silero::process {data} { return 0.1 }
+    set ::vad::silero::threshold 0.5
+    set ::vad::silero::initialized 0
+} -cleanup {
+    namespace delete ::vad::silero
+} -body {
+    set log [capture_stderr {
+        foreach ts {1000.0 1000.3 1000.6} {
+            set ::processing::worker::last_ui_update_time 0
+            ::processing::worker::process_audio $ts chunk
+        }
+    }]
+    regexp -all {VAD prob=} $log
+} -result 0
+
+test vad-log-on-transition "a speech-state change logs exactly one VAD line" -setup {
+    worker_reset
+    set ::processing::worker::config(spike_suppression_seconds) 0.0
+} -body {
+    set log [capture_stderr {
+        set ::audio::test_energy 0.0
+        set ::processing::worker::last_ui_update_time 0
+        ::processing::worker::process_audio 1000.0 chunk
+        set ::audio::test_energy 10.0
+        foreach ts {1000.3 1000.6 1000.9 1001.2} {
+            set ::processing::worker::last_ui_update_time 0
+            ::processing::worker::process_audio $ts chunk
+        }
+    }]
+    regexp -all {VAD[: ]} $log
+} -result 1
 
 cleanupTests
