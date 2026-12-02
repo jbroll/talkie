@@ -162,6 +162,8 @@ namespace eval ::engine {
             variable last_is_speech_ms 0
             variable last_segment_end_ms 0
             variable consecutive_speech 0
+            variable floor_levels {}
+            variable floor 1.25
 
             # Health monitoring state
             variable last_callback_time 0
@@ -193,6 +195,7 @@ namespace eval ::engine {
 
                 # Copy config from main thread
                 array set config $config_dict
+                seed_floor
 
                 if {[lsearch -exact $::auto_path "$::env(HOME)/.local/lib/tcllib2.0"] < 0} {
                     lappend ::auto_path "$::env(HOME)/.local/lib/tcllib2.0"
@@ -254,6 +257,33 @@ namespace eval ::engine {
                 return [json::dict2json {status ok message "Processing worker initialized"}]
             }
 
+            proc seed_floor {} {
+                variable config
+                variable floor_levels
+                variable floor
+                set floor_levels {}
+                set floor [expr {[info exists config(audio_threshold)] ? $config(audio_threshold) / 4.0 : 6.25}]
+            }
+
+            proc note_level {level is_speech} {
+                variable floor_levels
+                variable floor
+                if {$is_speech} {
+                    return
+                }
+                lappend floor_levels $level
+                if {[llength $floor_levels] > 400} {
+                    set floor_levels [lrange $floor_levels end-399 end]
+                }
+                set rank [expr {int(ceil(0.7 * [llength $floor_levels]))}]
+                set floor [lindex [lsort -real $floor_levels] [expr {$rank - 1}]]
+            }
+
+            proc effective_threshold {} {
+                variable floor
+                return [expr {max($floor * 4.0, 5.0)}]
+            }
+
             proc is_speech {audiolevel {data ""}} {
                 variable config
                 variable last_speech_time
@@ -291,8 +321,11 @@ namespace eval ::engine {
                     }
                 } else {
                     set last_vad_prob -1.0
-                    # Simple fixed threshold from config
-                    set raw_is_speech [expr {$audiolevel > $config(audio_threshold)}]
+                    set threshold [effective_threshold]
+                    set raw_is_speech [expr {$audiolevel > $threshold}]
+                    if {$audiolevel < $threshold} {
+                        note_level $audiolevel 0
+                    }
                 }
 
                 # Track consecutive samples above threshold
@@ -554,6 +587,7 @@ namespace eval ::engine {
                 if {!$value} {
                     set last_speech_time 0
                     set audio_buffer_list {}
+                    seed_floor
                     # Reset Silero state when stopping transcription
                     if {[namespace exists ::vad::silero] && $::vad::silero::initialized} {
                         ::vad::silero::reset
@@ -574,6 +608,7 @@ namespace eval ::engine {
                 set last_speech_time 0
                 set audio_buffer_list {}
                 set backlog_skip_count 0
+                seed_floor
 
                 try {
                     stt::reset $stt_handle
@@ -585,6 +620,9 @@ namespace eval ::engine {
             proc update_config {key value} {
                 variable config
                 set config($key) $value
+                if {$key eq "audio_threshold"} {
+                    seed_floor
+                }
                 # Propagate threshold to Silero VAD immediately
                 if {$key eq "vad_threshold" && [namespace exists ::vad::silero] && $::vad::silero::initialized} {
                     set ::vad::silero::threshold $value

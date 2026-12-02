@@ -97,6 +97,8 @@ proc worker_reset {} {
         recognizer              {}
         engine_name             mock
         engine_type             critcl
+        floor_levels            {}
+        floor                   1.25
     } {
         set ::processing::worker::$var $value
     }
@@ -456,5 +458,40 @@ test short-segment-notifies-clear-only "suppressed segment clears display, never
     list [expr {[lsearch -glob $scripts "*display_final*"] < 0}] \
          [expr {[lsearch -glob $scripts "*partial_text*"] >= 0}]
 } -result {1 1}
+
+# --- adaptive noise floor ------------------------------------------------
+
+test floor-tracks-rising-room "p70 of recent non-speech sets the floor" -setup {
+    worker_reset
+} -body {
+    foreach e {1.0 2.0 1.5 2.5 3.0} {
+        ::processing::worker::note_level $e 0
+    }
+    set ::processing::worker::floor
+} -result 2.5
+
+test floor-ignores-sustained-speech "speech judgments never enter the buffer" -setup {
+    worker_reset
+    ::processing::worker::note_level 2.0 0
+} -body {
+    ::processing::worker::note_level 60.0 1
+    list [llength $::processing::worker::floor_levels] $::processing::worker::floor
+} -result {1 2.0}
+
+test silent-mic-clamps "all-zero floor clamps effective threshold at 5.0" -setup {
+    worker_reset
+} -body {
+    ::processing::worker::effective_threshold
+} -result 5.0
+
+test reset-reseeds-floor "set_transcribing 0 clears buffer and reseeds from config" -setup {
+    worker_reset
+    set ::processing::worker::stt_handle mock_stt
+    set ::processing::worker::transcribing 1
+    ::processing::worker::note_level 9.0 0
+} -body {
+    ::processing::worker::set_transcribing 0
+    list [llength $::processing::worker::floor_levels] $::processing::worker::floor
+} -result {0 1.25}
 
 cleanupTests
