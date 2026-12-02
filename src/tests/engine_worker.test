@@ -684,4 +684,42 @@ test vad-log-on-transition "a speech-state change logs exactly one VAD line" -se
     regexp -all {VAD[: ]} $log
 } -result 1
 
+# --- merged THR/VAD meter --------------------------------------------------
+
+test update-ui-threshold-meter "threshold engine shows the Thr label" -setup {
+    array unset ::config
+    array set ::config {vad_engine threshold}
+    unset -nocomplain ::vad_meter
+} -body {
+    ::engine::update_ui 12.0 1 25.0 -1.0 0
+    set ::vad_meter
+} -cleanup {
+    unset -nocomplain ::vad_meter
+    array unset ::config
+} -result {Thr: 25.00}
+
+test update-ui-silero-meter "silero engine shows the VAD probability" -setup {
+    array unset ::config
+    array set ::config {vad_engine silero}
+    unset -nocomplain ::vad_meter
+} -body {
+    ::engine::update_ui 12.0 1 25.0 0.832 0
+    set ::vad_meter
+} -cleanup {
+    unset -nocomplain ::vad_meter
+    array unset ::config
+} -result {VAD:  0.832}
+
+test update-ui-silero-not-ready "silero without a reading shows dashes" -setup {
+    array unset ::config
+    array set ::config {vad_engine silero}
+    unset -nocomplain ::vad_meter
+} -body {
+    ::engine::update_ui 12.0 0 25.0 -1.0 0
+    set ::vad_meter
+} -cleanup {
+    unset -nocomplain ::vad_meter
+    array unset ::config
+} -result {VAD:    ---}
+
 cleanupTests

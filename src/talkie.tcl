@@ -67,6 +67,7 @@ set ::buffer_health 0
 set ::buffer_overflows 0
 set ::vad_prob -1.0
 set ::vad_storm 0
+set ::vad_meter "Thr: 25.00"
 
 proc quit {} {
     try { ::output::cleanup } on error message {}

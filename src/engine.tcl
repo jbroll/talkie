@@ -703,6 +703,12 @@ namespace eval ::engine {
         set ::audio_threshold $threshold
         set ::vad_prob $vad_prob
         set ::vad_storm $storm
+        # One meter for both silence detectors: the label follows vad_engine
+        if {[info exists ::config(vad_engine)] && $::config(vad_engine) eq "silero"} {
+            set ::vad_meter [expr {$vad_prob < 0 ? "VAD:    ---" : [format "VAD:  %.3f" $vad_prob]}]
+        } else {
+            set ::vad_meter [format "Thr: %5.2f" $threshold]
+        }
     }
 
     # Initialize engine with decoupled audio capture

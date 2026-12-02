@@ -77,11 +77,7 @@ array set ::config {
 # UI initializaiton and callbacks -----------------------------------
 
 proc audiolevel { value } { return [format "Audio: %7.2f" $value] }
-proc threshold_label { value } { return [format "Thr: %5.2f" $value] }
-proc vad_prob_label { value } {
-    if {$value < 0} { return "VAD:    ---" }
-    return [format "VAD:  %.3f" $value]
-}
+proc vad_meter_label { value } { return $value }
 proc health_label { value } {
     upvar ::buffer_overflows overflows
     if {$value == 0} { return "OK" }
@@ -99,6 +95,7 @@ set TranscribingButtonLabel { Start "Stop " }
 # Speech detection indicator
 set is_speech 0
 set SpeechStatusColor { lightblue #40C040 }
+set vad_meter "Thr: 25.00"
 
 # VAD storm indicator: 0 calm (blank), 1 segment stuck active (red STORM)
 set vad_storm 0
@@ -126,9 +123,8 @@ grid [row .w -sticky news {
 
     @ Transcribing -text :transcribing@TranscribingStateLabel  -bg :transcribing@TranscribingStateColor -width 15
     ! Start        -text :transcribing@TranscribingButtonLabel -command "if {\$::transcribing} { audio::stop_transcription } else { audio::start_transcription }"         -width 15
-    @ Thr: -text :audio_threshold!threshold_label -bg :is_speech@SpeechStatusColor -width 10
     @ Audio: -text :audiolevel!audiolevel -bg :audiolevel&AudioRanges   -width 13
-    @ "" -text :vad_prob!vad_prob_label -bg :is_speech@SpeechStatusColor -width 11
+    @ "" -text :vad_meter!vad_meter_label -bg :is_speech@SpeechStatusColor -width 11
     @ Buf:   -text :buffer_health!health_label -bg :buffer_health&HealthColors -width 13
     @ "" -text :vad_storm!vad_storm_label -bg :vad_storm@StormColors -width 7
     ! Config -command config
