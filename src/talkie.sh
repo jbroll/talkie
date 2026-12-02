@@ -72,9 +72,20 @@ EOF
 fi
 
 # Launch GUI and set WM_COMMAND for session management
-$TASKSET ./talkie.tcl "$@" &
+LOG="${TALKIE_LOG:-$HOME/.talkie.log}"
+echo "Talkie log: $LOG (tail -f to watch)"
+$TASKSET ./talkie.tcl "$@" >>"$LOG" 2>&1 &
 PID=$!
 trap 'kill $PID 2>/dev/null' INT TERM
+# Elevated scheduling: audio capture stalls under any load at normal
+# priority and the worker drops the stalled chunks as backlog. @audio
+# already has rtprio 95 via limits.conf, so this succeeds in PAM
+# sessions and fails harmlessly elsewhere.
+if command -v chrt >/dev/null 2>&1 && chrt -f -p 50 $PID 2>/dev/null; then
+    echo "Talkie: SCHED_FIFO prio 50 on $PID ($(chrt -p $PID | head -n 1))" | tee -a "$LOG"
+else
+    echo "Talkie: normal scheduling (no RT ceiling in this session)" | tee -a "$LOG"
+fi
 for i in $(seq 30); do
     WID=$(wmctrl -l -p | awk -v pid=$PID '$3 == pid {print $1; exit}')
     [ -n "$WID" ] && break
