@@ -279,6 +279,31 @@ proc config {} {
 
     set config_spec [build_config_spec]
     layout-dialog-show .dlg "Talkie Configuration" $config_spec
+    config_dialog_geometry
+}
+
+# Keep the Configuration dialog where the user last put it. The position is
+# cached on every move and written to config once, when the dialog closes,
+# so dragging never triggers a disk write.
+proc config_dialog_geometry {} {
+    if {[info exists ::config(dialog_x)] && [info exists ::config(dialog_y)]} {
+        wm geometry .dlg "+$::config(dialog_x)+$::config(dialog_y)"
+    }
+    bind .dlg <Configure> {
+        if {"%W" eq ".dlg"} {
+            set ::dialog_xy [list [winfo rootx .dlg] [winfo rooty .dlg]]
+        }
+    }
+    bind .dlg <Destroy> {
+        if {"%W" eq ".dlg" && [info exists ::dialog_xy]} {
+            lassign $::dialog_xy x y
+            if {![info exists ::config(dialog_x)] || $::config(dialog_x) != $x
+                || $::config(dialog_y) != $y} {
+                set ::config(dialog_x) $x
+                set ::config(dialog_y) $y
+            }
+        }
+    }
 }
 
 # Apply window positioning after UI is created

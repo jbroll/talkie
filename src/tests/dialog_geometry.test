@@ -1,0 +1,69 @@
+#!/usr/bin/env tclsh
+# dialog_geometry.test - the Configuration dialog remembers where it was moved.
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+lappend auto_path [file join $::env(HOME) .local lib tcllib2.0]
+::tcl::tm::path add [file join $::env(HOME) lib tcl8 site-tcl]
+package require jbr::unix
+package require json
+
+set ::env(XDG_CONFIG_HOME) [file join /tmp/opencode dialog-geometry-test]
+file mkdir $::env(XDG_CONFIG_HOME)
+
+if {[catch {package require Tk}]} {
+    set tkAvailable 0
+} else {
+    set tkAvailable 1
+    source [file join $here .. ui-layout.tcl]
+}
+testConstraint tk $tkAvailable
+
+test dialog-geometry-restores-saved-position "reopened dialog returns to its saved position" -constraints tk -setup {
+    set ::config(dialog_x) 480
+    set ::config(dialog_y) 320
+    toplevel .dlg
+} -cleanup {
+    catch {destroy .dlg}
+    unset -nocomplain ::config(dialog_x) ::config(dialog_y) ::dialog_xy
+} -body {
+    config_dialog_geometry
+    update
+    list [winfo rootx .dlg] [winfo rooty .dlg]
+} -result {480 320}
+
+test dialog-geometry-saves-on-close "closing the dialog records its position" -constraints tk -setup {
+    unset -nocomplain ::config(dialog_x) ::config(dialog_y) ::dialog_xy
+    toplevel .dlg
+    update
+} -cleanup {
+    catch {destroy .dlg}
+    unset -nocomplain ::config(dialog_x) ::config(dialog_y) ::dialog_xy
+} -body {
+    config_dialog_geometry
+    wm geometry .dlg "+210+140"
+    update
+    destroy .dlg
+    list [info exists ::config(dialog_x)] $::config(dialog_x) $::config(dialog_y)
+} -result {1 210 140}
+
+test dialog-geometry-writes-only-on-close "moving the dialog does not write config until it closes" -constraints tk -setup {
+    unset -nocomplain ::config(dialog_x) ::config(dialog_y) ::dialog_xy
+    toplevel .dlg
+    update
+} -cleanup {
+    catch {destroy .dlg}
+    unset -nocomplain ::config(dialog_x) ::config(dialog_y) ::dialog_xy
+} -body {
+    config_dialog_geometry
+    wm geometry .dlg "+300+200"
+    update
+    wm geometry .dlg "+420+260"
+    update
+    set during [expr {[info exists ::config(dialog_x)]}]
+    destroy .dlg
+    list $during $::config(dialog_x) $::config(dialog_y)
+} -result {0 420 260}
+
+cleanupTests
