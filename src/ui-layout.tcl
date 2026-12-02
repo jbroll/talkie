@@ -58,9 +58,6 @@ array set ::config {
     silence_seconds           0.3
     min_duration              0.30
     audio_threshold           25.0
-    speech_min_multiplier     0.6
-    speech_max_multiplier     1.3
-    max_confidence_penalty    75
     typing_delay_ms           5
     vosk_beam                 10
     vosk_lattice              5
@@ -183,9 +180,6 @@ proc build_config_spec {} {
 
     # Threshold options
     lappend config_spec @ "Audio Threshold" @ :config(audio_threshold) -width 10 <--> config(audio_threshold) -from 1.0 -to 100.0 -resolution 1.0 &
-    lappend config_spec @ "Speech Min Multiplier" @ :config(speech_min_multiplier) -width 10 <--> config(speech_min_multiplier) -from 0.0 -to 1.0 -resolution 0.1 &
-    lappend config_spec @ "Speech Max Multiplier" @ :config(speech_max_multiplier) -width 10 <--> config(speech_max_multiplier) -from 1.0 -to 2.0 -resolution 0.1 &
-    lappend config_spec @ "Max Confidence Penalty" @ :config(max_confidence_penalty) -width 10 <--> config(max_confidence_penalty) -from 0 -to 200
 
     # VAD Engine options
     lappend config_spec @ "" - &

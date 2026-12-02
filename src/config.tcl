@@ -47,7 +47,6 @@ proc config_load {} {
         speech_engine              sherpa-onnx
         vosk_lattice               5
         min_duration               0.30
-        speech_min_multiplier      0.6
         sherpa_max_active_paths    4
         confidence_threshold       100
         sherpa_modelfile           sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8
@@ -55,14 +54,11 @@ proc config_load {} {
         whisperov_modelfile        whisper-base.en-int8-ov
         whisperov_device           CPU
         whisperov_lib              {}
-        speech_floor_percentile    70
-        speech_max_multiplier      1.3
         spike_suppression_seconds  0.3
         lookback_seconds           0.5
         audio_threshold            25.0
         vosk_beam                  10
         input_device               default
-        max_confidence_penalty     75
         vad_engine                 threshold
         vad_device                 CPU
         vad_threshold              0.5

@@ -40,4 +40,28 @@ test saved-engine-wins "existing user config keeps its saved engine/model" -setu
     list $::config(speech_engine) $::config(sherpa_modelfile)
 } -result {vosk sherpa-onnx-streaming-zipformer-en-2023-06-26}
 
+test stale-keys-inert "unknown keys in talkie.conf load without error" -setup {
+    set ::_xdg_saved $::env(XDG_CONFIG_HOME)
+    set ::env(XDG_CONFIG_HOME) [file join /tmp/opencode talkie-stale-keys-test]
+    file mkdir $::env(XDG_CONFIG_HOME)
+    set f [file join $::env(XDG_CONFIG_HOME) talkie.conf]
+    set ch [open $f w]; puts $ch {{"speech_engine": "sherpa-onnx", "speech_min_multiplier": 0.6, "max_confidence_penalty": 75}}; close $ch
+    array unset ::config
+} -body {
+    config_load
+    list $::config(speech_engine) [info exists ::config(speech_min_multiplier)]
+} -cleanup {
+    set ::env(XDG_CONFIG_HOME) $::_xdg_saved
+    file delete -force [file join /tmp/opencode talkie-stale-keys-test]
+    unset ::_xdg_saved
+} -result {sherpa-onnx 1}
+
+test dead-knobs-absent "removed knobs have no defaults" -setup {
+    file delete -force [config_file]
+    array unset ::config
+    config_load
+} -body {
+    list [info exists ::config(speech_min_multiplier)] [info exists ::config(speech_max_multiplier)] [info exists ::config(speech_floor_percentile)] [info exists ::config(max_confidence_penalty)]
+} -result {0 0 0 0}
+
 cleanupTests
