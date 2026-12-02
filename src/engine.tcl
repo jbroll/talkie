@@ -506,10 +506,13 @@ namespace eval ::engine {
                                         puts stderr "SEGMENT-SHORT: duration=$speech_duration <= min=$config(min_duration), clearing"
                                         thread::send -async $main_tid [list after idle [list partial_text ""]]
                                     }
+                                    # Decoded audio must not be replayed into the next
+                                    # segment. A dropped segment was never decoded, so
+                                    # its pre-roll is kept for the next trigger.
+                                    set audio_buffer_list {}
                                 }
 
                                 set last_speech_time 0
-                                set audio_buffer_list {}
                                 set last_partial_text ""
                             }
                         }

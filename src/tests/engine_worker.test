@@ -333,6 +333,40 @@ test engine-worker-process-audio-flow "speech then silence finalizes and forward
     list [llength $out] [string match "*submit_final*hello there*" [lindex $out 0]]
 } -result {1 1}
 
+test engine-worker-short-drop-keeps-lookback "dropped short segment keeps the pre-roll for the next utterance" -setup {
+    worker_reset
+    set ::processing::worker::stt_handle mock_stt
+    set ::processing::worker::recognizer mock_stt
+    set ::processing::worker::transcribing 1
+    set ::processing::worker::self_endpoint 0
+    set ::processing::worker::config(min_duration) 0.30
+} -body {
+    set log [capture_stderr {
+        set ::audio::test_energy 10.0
+        foreach ts {0.0 0.1 0.2 0.3} { ::processing::worker::process_audio $ts chunk }
+        set ::audio::test_energy 0.0
+        foreach ts {0.4 0.5} { ::processing::worker::process_audio $ts chunk }
+    }]
+    list [string match "*SEGMENT-SHORT*dropping*" $log] \
+         [expr {[llength $::processing::worker::audio_buffer_list] > 0}]
+} -result {1 1}
+
+test engine-worker-finalize-clears-lookback "finalized segment clears the pre-roll" -setup {
+    worker_reset
+    set ::processing::worker::stt_handle mock_stt
+    set ::processing::worker::recognizer mock_stt
+    set ::processing::worker::transcribing 1
+    set ::processing::worker::self_endpoint 0
+} -body {
+    capture_stderr {
+        set ::audio::test_energy 10.0
+        foreach ts {0.0 0.1 0.2 0.3} { ::processing::worker::process_audio $ts chunk }
+        set ::audio::test_energy 0.0
+        foreach ts {0.4 0.5} { ::processing::worker::process_audio $ts chunk }
+    }
+    llength $::processing::worker::audio_buffer_list
+} -result 0
+
 # --- short external-endpoint segment suppression -------------------------
 
 test engine-worker-short-segment-suppressed "short external segment skips final and resets" -setup {
