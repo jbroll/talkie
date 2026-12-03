@@ -72,6 +72,7 @@ array set ::config {
     vad_threshold             0.5
     vad_end_threshold         0.35
     vad_storm_seconds         30
+    phrases                   {}
 }
 
 # UI initializaiton and callbacks -----------------------------------

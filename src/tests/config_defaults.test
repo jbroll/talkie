@@ -34,6 +34,12 @@ test default-storm-seconds "vad_storm_seconds defaults to 30" -body {
     set ::config(vad_storm_seconds)
 } -result 30
 
+test default-phrases "phrases default to an empty list" -body {
+    array unset ::config
+    config_load
+    list [info exists ::config(phrases)] $::config(phrases)
+} -result {1 {}}
+
 test saved-engine-wins "existing user config keeps its saved engine/model" -setup {
     array unset ::config
     config_load

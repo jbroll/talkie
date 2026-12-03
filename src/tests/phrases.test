@@ -1,0 +1,161 @@
+#!/usr/bin/env tclsh
+# phrases.test - editable phrase macro rows under the partial text line.
+
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+lappend auto_path [file join $::env(HOME) .local lib tcllib2.0]
+::tcl::tm::path add [file join $::env(HOME) lib tcl8 site-tcl]
+package require jbr::unix
+package require json
+
+if {[catch {package require Tk}]} {
+    set tkAvailable 0
+} else {
+    set tkAvailable 1
+    source [file join $here .. phrases.tcl]
+}
+testConstraint tk $tkAvailable
+
+proc phrases_reset {{items {}}} {
+    catch {destroy .phrases}
+    array unset ::config
+    array set ::config [list phrases $items]
+    array unset ::phrases_text
+    array unset ::phrases_widget
+    set ::phrases_rows 0
+}
+
+proc phrases_cleanup {} {
+    catch {destroy .phrases}
+    array unset ::config
+    array unset ::phrases_text
+    array unset ::phrases_widget
+    set ::phrases_rows 0
+}
+
+test phrases-init-trailing-empty "init appends one empty trailing row" -constraints tk -setup {
+    phrases_reset {alpha beta}
+} -body {
+    phrases_init
+    update idletasks
+    list $::phrases_rows $::phrases_text(0) $::phrases_text(1) $::phrases_text(2)
+} -cleanup {
+    phrases_cleanup
+} -result {3 alpha beta {}}
+
+test phrases-init-empty "empty config gives a single empty row" -constraints tk -setup {
+    phrases_reset {}
+} -body {
+    phrases_init
+    update idletasks
+    list $::phrases_rows $::phrases_text(0)
+} -cleanup {
+    phrases_cleanup
+} -result {1 {}}
+
+test phrases-return-last "Return on the last row commits and appends a blank row" -constraints tk -setup {
+    phrases_reset {}
+} -body {
+    phrases_init
+    update idletasks
+    set ::phrases_text(0) "hello"
+    phrases_on_return 0
+    list $::phrases_rows $::phrases_text(0) $::phrases_text(1) $::config(phrases)
+} -cleanup {
+    phrases_cleanup
+} -result {2 hello {} hello}
+
+test phrases-return-middle "Return in a middle row only moves focus" -constraints tk -setup {
+    phrases_reset {a b}
+} -body {
+    phrases_init
+    update idletasks
+    phrases_on_return 0
+    list $::phrases_rows $::phrases_text(0) $::phrases_text(1)
+} -cleanup {
+    phrases_cleanup
+} -result {3 a b}
+
+test phrases-clear-middle "clearing a middle row keeps the empty slot" -constraints tk -setup {
+    phrases_reset {a b c}
+} -body {
+    phrases_init
+    update idletasks
+    set ::phrases_text(1) ""
+    phrases_on_edit 1
+    list $::phrases_rows [llength $::config(phrases)] [lindex $::config(phrases) 1] $::config(phrases)
+} -cleanup {
+    phrases_cleanup
+} -result {4 3 {} {a {} c}}
+
+test phrases-no-trailing-stored "sync drops the trailing UI row" -constraints tk -setup {
+    phrases_reset {}
+} -body {
+    phrases_init
+    update idletasks
+    set ::phrases_text(0) "one"
+    phrases_on_edit 0
+    list $::config(phrases) [llength $::config(phrases)]
+} -cleanup {
+    phrases_cleanup
+} -result {one 1}
+
+test phrases-json-roundtrip "phrases with empty middles survive JSON round-trip" -constraints tk -body {
+    set original {one {} three}
+    set back [json::json2dict [json::dict2json [dict create phrases $original]]]
+    set value [dict get $back phrases]
+    list [expr {$value eq $original}] [llength $value] [lindex $value 1]
+} -result {1 3 {}}
+
+test phrases-copy "Copy sends clear then append with the exact text" -constraints tk -setup {
+    phrases_reset {{say hi}}
+    phrases_init
+    update idletasks
+    set ::clip_calls {}
+    rename clipboard ::phrases_orig_clipboard
+    proc clipboard {args} { lappend ::clip_calls $args }
+} -body {
+    phrases_copy 0
+    set ::clip_calls
+} -cleanup {
+    rename clipboard {}
+    rename ::phrases_orig_clipboard clipboard
+    phrases_cleanup
+} -result {{clear -displayof .} {append -displayof . -- {say hi}}}
+
+test phrases-copy-empty "Copy on an empty row is a no-op" -constraints tk -setup {
+    phrases_reset {}
+    phrases_init
+    update idletasks
+    set ::clip_calls {}
+    rename clipboard ::phrases_orig_clipboard
+    proc clipboard {args} { lappend ::clip_calls $args }
+} -body {
+    phrases_copy 0
+    set ::clip_calls
+} -cleanup {
+    rename clipboard {}
+    rename ::phrases_orig_clipboard clipboard
+    phrases_cleanup
+} -result {}
+
+test phrases-scrollbar "scrollbar appears only past ten rows" -constraints tk -setup {
+    phrases_reset {1 2 3}
+} -body {
+    phrases_init
+    update idletasks
+    phrases_fit_height
+    set short [expr {[grid info .phrases.vsb] ne ""}]
+    phrases_cleanup
+    phrases_reset {1 2 3 4 5 6 7 8 9 10 11}
+    phrases_init
+    update idletasks
+    phrases_fit_height
+    list $short [expr {[grid info .phrases.vsb] ne ""}]
+} -cleanup {
+    phrases_cleanup
+} -result {0 1}
+
+cleanupTests
