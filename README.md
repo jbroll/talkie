@@ -24,6 +24,7 @@ The application monitors microphone input, performs voice activity detection, tr
 - Utterance-level confidence filtering
 - Keyboard event simulation via uinput
 - Voice command macro system (punctuation, symbols, formatting)
+- Clipboard phrase macros: an editable phrase list under the partial-text line for pasting canned text
 - External control via file-based IPC
 - Persistent JSON configuration with XDG support
 - Single-instance enforcement (TCP socket on port 47823)
@@ -39,6 +40,7 @@ src/
 ├── talkie.tcl          # Main application entry point
 ├── talkie.sh           # Startup script (library paths, CLI)
 ├── config.tcl          # Configuration management
+├── config_json.tcl     # Safe JSON encode/decode shared by configuration writers
 ├── engine.tcl          # Audio capture + speech processing workers, engine registry
 ├── stt.tcl             # Common stt:: engine dispatch (in-process critcl engines)
 ├── finalization.tcl    # engine::should_finalize (self-endpoint vs partial-stability)
@@ -47,6 +49,7 @@ src/
 ├── output.tcl          # Post-processing (filters, textproc) + uinput typing
 ├── textproc.tcl        # Macro-based text preprocessing and voice commands
 ├── ui-layout.tcl       # Tk interface
+├── phrases.tcl         # Editable clipboard phrase macros under the partial line
 ├── feedback.tcl        # Feedback logging
 ├── vad_silero.tcl      # Silero VAD (OpenVINO, CPU/NPU) with resampling
 ├── vosk.tcl            # Vosk engine helpers
@@ -192,6 +195,9 @@ The GUI window appears. Only one instance runs at a time; additional launches ra
 
 ### Main window meters
 `Audio` is the live input level; the next readout follows the configured silence detector — `Thr: 25.00` for the energy threshold, `VAD: 0.832` for Silero (dashes until its first inference). It turns green while speech is detected. `Buf` is audio-worker health (`OK` normally). A red `STORM` lamp means one segment has stayed active longer than `vad_storm_seconds` (the VAD is stuck on); it clears when the segment ends. Each result line shows confidence and utterance duration — `(95) [2.3s]: hello there` — and the log mirrors it as `FINAL: (95) (2.3s) hello there`.
+
+### Phrase macros
+The phrase list sits below the partial-text line. Type a phrase into a row and press Enter; a fresh empty row appears below it. Each row's Copy button puts that phrase on the X clipboard for Ctrl-V pasting. Pressing Enter in a middle row moves focus down. Clearing a row leaves an empty slot. The list shows 10 rows and scrolls past that. Every edit saves to `~/.talkie.conf`.
 
 ### Command-Line Interface
 ```bash
