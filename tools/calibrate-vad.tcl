@@ -1,6 +1,8 @@
 #!/usr/bin/env tclsh
 # calibrate-vad.tcl - live energy-threshold calibrator for Talkie.
 
+source [file join [file dirname [file normalize [info script]]] .. src config_json.tcl]
+
 namespace eval ::calibrate {
     variable levels {}
     variable done 0
@@ -135,7 +137,7 @@ proc ::calibrate::save_threshold {path cfg threshold} {
     set tmp "${path}.tmp[pid]"
     if {[catch {
         set fh [open $tmp w]
-        puts -nonewline $fh [json::dict2json $cfg]
+        puts -nonewline $fh [config_json_encode $cfg]
         close $fh
         file rename -force $tmp $path
     } err]} {

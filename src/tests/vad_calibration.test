@@ -5,6 +5,8 @@ package require tcltest
 namespace import ::tcltest::*
 
 set here [file dirname [file normalize [info script]]]
+lappend auto_path [file join $::env(HOME) .local lib tcllib2.0]
+package require json
 source [file join $here .. .. tools calibrate-vad.tcl]
 
 namespace eval ::vadtest {
@@ -92,5 +94,23 @@ test callback-remainder-retained "short callbacks buffer until a 25ms chunk comp
     list $partial $::calibrate::levels [string length $::calibrate::pending] \
         [lsort -unique $::vadtest::calls]
 } -result {{{} 700} {100 200} 100 800}
+
+test save-threshold-escapes-values "save_threshold writes valid escaped JSON and preserves phrases" -setup {
+    set ::save_test_dir [file join /tmp/opencode vad-save-[pid]]
+    file mkdir $::save_test_dir
+    set ::save_path [file join $::save_test_dir talkie.conf]
+    set ::save_cfg [dict create speech_engine vosk audio_threshold 5.0 \
+        phrases [list {say "hi"} {} {C:\temp}]]
+} -cleanup {
+    file delete -force $::save_test_dir
+    unset -nocomplain ::save_test_dir ::save_path ::save_cfg
+} -body {
+    ::calibrate::save_threshold $::save_path $::save_cfg 12.5
+    set raw [::calibrate::slurp $::save_path]
+    set back [json::json2dict $raw]
+    list [json::validate $raw] \
+        [expr {[dict get $back phrases] eq [list {say "hi"} {} {C:\temp}]}] \
+        [dict get $back audio_threshold]
+} -result {1 1 12.5}
 
 cleanupTests

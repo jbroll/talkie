@@ -1,3 +1,5 @@
+source [file join [file dirname [file normalize [info script]]] config_json.tcl]
+
 proc config_init {} {
     set ::transcribing [state_load]
 
@@ -33,28 +35,7 @@ proc config_file {} {
 }
 
 proc config_save {args} {
-    catch {package require json::write}
-    set fields {}
-    foreach {key value} [array get ::config] {
-        if {$key eq "phrases"} {
-            set value [json::write array-strings {*}$value]
-        } elseif {![regexp {^(?:true|false|null)$} $value]
-                  && ![regexp {^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$} $value]} {
-            set value [json::write string $value]
-        }
-        lappend fields $key $value
-    }
-    echo [json::write object {*}$fields] > [config_file]
-}
-
-proc config_phrases_decode {text} {
-    catch {package require json}
-    set stringRE {(?:"(?:[^"\\]|\\.)*")}
-    set arrayRE [format {\[\s*(?:%s\s*(?:,\s*%s\s*)*)?\]} $stringRE $stringRE]
-    if {![regexp [format {"phrases"\s*:\s*(%s|%s)} $arrayRE $stringRE] $text -> raw]} {
-        return {}
-    }
-    return [dict get [json::json2dict "{\"phrases\":$raw}"] phrases]
+    echo [config_json_encode [array get ::config]] > [config_file]
 }
 
 proc config_load {} {
@@ -97,12 +78,7 @@ proc config_load {} {
         return
     }
 
-    set text [cat $file]
-    set loaded [json::json2dict $text]
-    array set ::config $loaded
-    if {[dict exists $loaded phrases]} {
-        set ::config(phrases) [config_phrases_decode $text]
-    }
+    array set ::config [json::json2dict [cat $file]]
 }
 
 proc model_dir_size {dir} {
@@ -371,9 +347,6 @@ proc config_reload {} {
     if {[catch {json::json2dict $text} new]} {
         puts stderr "config_reload: parse error: $new"
         return
-    }
-    if {[dict exists $new phrases]} {
-        dict set new phrases [config_phrases_decode $text]
     }
     trace remove variable ::config write config_save
     try {

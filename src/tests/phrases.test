@@ -112,12 +112,12 @@ test phrases-no-trailing-stored "sync drops the trailing UI row" -constraints tk
     phrases_cleanup
 } -result {one 1}
 
-test phrases-config-roundtrip "special chars survive the real config save/load path" -constraints tk -setup {
-    phrases_reset [list {say "hi"} {C:\temp} {007}]
+test phrases-config-roundtrip "special chars and empty middles survive the real config save/load path" -constraints tk -setup {
+    phrases_reset [list {say "hi"} {} {C:\temp} {007}]
     catch {file delete -force [config_file]}
     config_save
 } -body {
-    set want [list {say "hi"} {C:\temp} {007}]
+    set want [list {say "hi"} {} {C:\temp} {007}]
     set raw [cat [config_file]]
     array unset ::config
     config_load
@@ -126,7 +126,7 @@ test phrases-config-roundtrip "special chars survive the real config save/load p
 } -cleanup {
     catch {file delete -force [config_file]}
     phrases_cleanup
-} -result {1 1 3}
+} -result {1 1 4}
 
 test phrases-config-legacy "legacy Tcl-list string in JSON still loads" -constraints tk -setup {
     phrases_reset {}
@@ -141,6 +141,20 @@ test phrases-config-legacy "legacy Tcl-list string in JSON still loads" -constra
     catch {file delete -force [config_file]}
     phrases_cleanup
 } -result {1 2}
+
+test phrases-config-legacy-number "legacy bare-number phrases value survives config_load" -constraints tk -setup {
+    phrases_reset {}
+    set ch [open [config_file] w]
+    puts $ch {{"speech_engine": "vosk", "phrases": 123}}
+    close $ch
+} -body {
+    array unset ::config
+    config_load
+    list [expr {$::config(phrases) eq "123"}] [llength $::config(phrases)]
+} -cleanup {
+    catch {file delete -force [config_file]}
+    phrases_cleanup
+} -result {1 1}
 
 test phrases-config-reload-array "config_reload decodes the new array form" -constraints tk -setup {
     phrases_reset {}
