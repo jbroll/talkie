@@ -14,7 +14,7 @@ proc phrases_x_title {id} {
     foreach w [TkX::list_windows] {
         if {[dict get $w id] eq $id} { return [dict get $w title] }
     }
-    error "no window $id"
+    return -code error -errorcode {PHRASES GONE} "no window $id"
 }
 proc phrases_x_activate {id} { TkX::activate_id $id }
 
@@ -23,18 +23,28 @@ proc phrases_type {text} {
 }
 
 proc phrases_tick {} {
-    if {![catch {phrases_x_active} id] && $id ne "" &&
-        ![catch {phrases_x_pid $id} p] && $p != [pid]} {
+    if {[catch {phrases_x_active} id]} { set id "" }
+    if {$id ne "" && ![catch {phrases_x_pid $id} p] && $p != [pid]} {
         set ::phrases_target $id
     }
-    if {$id eq $::phrases_unraised} { set ::phrases_unraised "" }
-    if {$::phrases_target eq ""} return
-    if {[catch {phrases_x_title $::phrases_target} title]} {
+    if {$id ne "" && $id eq $::phrases_unraised} { set ::phrases_unraised "" }
+    if {$::phrases_target ne ""} phrases_refresh
+}
+
+# Returns 1 when the target's title was read. A vanished window clears the
+# target; any other error leaves target and label alone.
+proc phrases_refresh {} {
+    set ok 0
+    try {
+        set title [phrases_x_title $::phrases_target]
+        set suffix [expr {$::phrases_unraised eq $::phrases_target ? { (not raised)} : {}}]
+        set ::phrases_label "Target: $title$suffix"
+        set ok 1
+    } trap {PHRASES GONE} {} {
         set ::phrases_target ""
         set ::phrases_label "Target: none"
-    } else {
-        set ::phrases_label "Target: $title[expr {$::phrases_unraised eq $::phrases_target ? { (not raised)} : {}}]"
-    }
+    } on error {} {}
+    return $ok
 }
 
 proc phrases_tick_loop {} {
@@ -58,7 +68,7 @@ proc phrases_send {text} {
     clipboard append $text
     after cancel $::phrases_wait
     set ::phrases_unraised ""
-    if {$::phrases_target eq ""} return
+    if {$::phrases_target eq "" || ![phrases_refresh]} return
     catch {phrases_x_activate $::phrases_target}
     phrases_await $::phrases_target $text [expr {[clock milliseconds] + 500}]
 }

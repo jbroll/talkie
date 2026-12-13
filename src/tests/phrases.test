@@ -30,7 +30,12 @@ proc phrases_stub {active pids titles} {
     set ::stub_on_activate $active
     proc phrases_x_active {} { return $::stub_active }
     proc phrases_x_pid {id} { dict get $::stub_pids $id }
-    proc phrases_x_title {id} { dict get $::stub_titles $id }
+    proc phrases_x_title {id} {
+        if {![dict exists $::stub_titles $id]} {
+            return -code error -errorcode {PHRASES GONE} "no window"
+        }
+        dict get $::stub_titles $id
+    }
     proc phrases_x_activate {id} {
         lappend ::stub_log [list activate $id]
         set ::stub_active $::stub_on_activate
@@ -223,16 +228,46 @@ test tick-target-gone "a closed target clears" -constraints tk -body {
     phrases_cleanup
 } -result {{} {Target: none}}
 
-test tick-throws "an error in the loop is swallowed" -constraints tk -body {
+proc phrases_scheduled {} {
+    llength [lsearch -all -inline [lmap id [after info] {lindex [after info $id] 0}] *phrases_tick_loop*]
+}
+
+test tick-throws-pid "a pid lookup error keeps target and label" -constraints tk -body {
     phrases_reset; phrases_stub "" {} {0x10 xterm}
     phrases_init
     set ::phrases_target 0x10
-    proc phrases_x_active {} { error boom }
+    phrases_tick
+    set ::stub_active 0x20
+    proc phrases_x_pid {id} { error boom }
+    after cancel phrases_tick_loop
     phrases_tick_loop
-    set ::phrases_target
+    list $::phrases_target $::phrases_label [phrases_scheduled]
 } -cleanup {
     phrases_cleanup
-} -result 0x10
+} -result {0x10 {Target: xterm} 1}
+
+test tick-throws-title "a title lookup error keeps target and label" -constraints tk -body {
+    phrases_reset; phrases_stub "" {} {0x10 xterm}
+    phrases_init
+    set ::phrases_target 0x10
+    phrases_tick
+    proc phrases_x_title {id} { error boom }
+    after cancel phrases_tick_loop
+    phrases_tick_loop
+    list $::phrases_target $::phrases_label [phrases_scheduled]
+} -cleanup {
+    phrases_cleanup
+} -result {0x10 {Target: xterm} 1}
+
+test send-target-gone "Send to a vanished target only copies and clears it" -constraints tk -body {
+    phrases_reset; phrases_stub "" {} {}
+    phrases_init
+    set ::phrases_target 0x10
+    phrases_send x
+    list [clipboard get] $::stub_log $::phrases_target $::phrases_label
+} -cleanup {
+    phrases_cleanup
+} -result {x {} {} {Target: none}}
 
 test pick-line "no selection picks the line under the pointer" -constraints tk -body {
     phrases_reset; phrases_init
