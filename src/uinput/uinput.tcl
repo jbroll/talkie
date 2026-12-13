@@ -135,7 +135,7 @@ critcl::ccode {
             case '8': return 9;   case '9': return 10;
 
             // Punctuation and symbols
-            case ' ': return 57;  case '-': return 12;  case '=': return 13;  case '[': return 26;
+            case ' ': return 57;  case '\t': return 15;  case '-': return 12;  case '=': return 13;  case '[': return 26;
             case ']': return 27;  case '\\': return 43; case ';': return 39;  case '\'': return 40;
             case '`': return 41;  case ',': return 51;  case '.': return 52;  case '/': return 53;
 
