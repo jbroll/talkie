@@ -23,6 +23,7 @@ if {[catch {package require Tk}]} {
 }
 source [file join $here .. config.tcl]
 testConstraint tk $tkAvailable
+if {$tkAvailable} { set ::real_phrases_type [info body phrases_type] }
 
 proc phrases_stub {active pids titles} {
     set ::stub_active $active; set ::stub_pids $pids; set ::stub_titles $titles
@@ -358,10 +359,10 @@ test send-not-raised "a window that never activates gets no text" -constraints t
     set ::phrases_target 0x10; set ::stub_on_activate ""
     phrases_send hi
     phrases_wait 600
-    list $::stub_log $::phrases_label
+    list $::stub_log $::phrases_label [clipboard get]
 } -cleanup {
     phrases_cleanup
-} -result {{{activate 0x10}} {Target: xterm (not raised)}}
+} -result {{{activate 0x10}} {Target: xterm (not raised)} hi}
 
 test send-supersedes "a second Send cancels the first wait" -constraints tk -body {
     phrases_reset; phrases_stub "" {0x10 77} {0x10 xterm}
@@ -371,10 +372,10 @@ test send-supersedes "a second Send cancels the first wait" -constraints tk -bod
     set ::stub_on_activate 0x10
     phrases_send b
     phrases_wait 100
-    lsearch -all -inline -index 0 $::stub_log type
+    list [lsearch -all -inline -index 0 $::stub_log type] [clipboard get]
 } -cleanup {
     phrases_cleanup
-} -result {{type b}}
+} -result {{{type b}} b}
 
 test send-no-feedback "Send does not log as dictation" -constraints tk -setup {
     set ::fb_log {}
@@ -403,6 +404,56 @@ test no-tkx "without TkX Send only copies" -constraints tk -body {
 } -cleanup {
     phrases_cleanup
 } -result {{Target: none (TkX not loaded)} {} {} x}
+
+test claim-toplevel "extra toplevels, including Dialog class, get a client machine" -constraints tk -body {
+    toplevel .t
+    toplevel .d -class Dialog
+    update
+    list [expr {[wm client .t] ne ""}] [expr {[wm client .d] ne ""}]
+} -cleanup {
+    destroy .t .d
+} -result {1 1}
+
+test right-click-release "Send is bound to button release, not press" -constraints tk -body {
+    phrases_reset; phrases_init
+    list [bind .phrases.text <Button-3>] [expr {[bind .phrases.text <ButtonRelease-3>] ne ""}]
+} -cleanup {
+    phrases_cleanup
+} -result {{} 1}
+
+test type-worker "phrases_type sends the exact script, or reports a missing worker" -constraints tk -setup {
+    foreach p {::worker::exists ::worker::send_async} {
+        if {[llength [info commands $p]]} { rename $p ${p}_saved }
+    }
+    namespace eval ::worker {}
+    namespace eval ::output {variable worker_name outw}
+    set ::sent {}
+    set ::worker_up 0
+    proc ::worker::exists {name} { return $::worker_up }
+    proc ::worker::send_async {name script} { lappend ::sent [list $name $script] }
+    rename puts puts_real
+    proc puts {args} {
+        if {[lindex $args 0] eq "stderr"} { lappend ::errs [lindex $args end] } else { puts_real {*}$args }
+    }
+    set ::errs {}
+    proc phrases_type {text} $::real_phrases_type
+} -body {
+    set text {a $x [y] {z} \q}
+    phrases_type $text
+    set ::worker_up 1
+    phrases_type $text
+    list $::sent $::errs
+} -cleanup {
+    rename puts {}
+    rename puts_real puts
+    rename ::worker::exists {}
+    rename ::worker::send_async {}
+    foreach p {::worker::exists ::worker::send_async} {
+        if {[llength [info commands ${p}_saved]]} { rename ${p}_saved $p }
+    }
+    phrases_stub "" {} {}
+} -result [list [list [list outw [list ::output::worker::type_text {a $x [y] {z} \q}]]] \
+    {{phrases: output worker not available, text not typed}}]
 
 cleanupTests
 catch {file delete -force $::phrases_cfg_dir}

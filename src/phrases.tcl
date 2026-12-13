@@ -11,14 +11,26 @@ proc phrases_x_active {} {
 }
 proc phrases_x_pid {id} { dict get [TkX::get_props $id] pid }
 proc phrases_x_title {id} {
-    foreach w [TkX::list_windows] {
-        if {[dict get $w id] eq $id} { return [dict get $w title] }
+    try {
+        dict get [TkX::get_props $id] title
+    } trap {TKX BADWINDOW} {} {
+        return -code error -errorcode {PHRASES GONE} "no window $id"
     }
-    return -code error -errorcode {PHRASES GONE} "no window $id"
 }
 proc phrases_x_activate {id} { TkX::activate_id $id }
 
+# Tk sets _NET_WM_PID only on a toplevel with WM_CLIENT_MACHINE; without it
+# Settings and message boxes report pid 0 and would become targets.
+proc phrases_claim_toplevel {w} {
+    if {[winfo toplevel $w] eq $w} { catch {wm client $w [info hostname]} }
+}
+bind all <Map> {+phrases_claim_toplevel %W}
+
 proc phrases_type {text} {
+    if {![::worker::exists $::output::worker_name]} {
+        puts stderr "phrases: output worker not available, text not typed"
+        return
+    }
     ::worker::send_async $::output::worker_name [list ::output::worker::type_text $text]
 }
 
@@ -112,7 +124,7 @@ proc phrases_init {} {
     .phrases.text edit reset
     .phrases.text edit modified 0
     bind .phrases.text <<Modified>> phrases_on_modified
-    bind .phrases.text <Button-3> {phrases_on_right_click %x %y}
+    bind .phrases.text <ButtonRelease-3> {phrases_on_right_click %x %y}
 
     set ::phrases_target ""
     set ::phrases_unraised ""
