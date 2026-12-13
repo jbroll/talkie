@@ -1,8 +1,87 @@
 set ::phrases_label "Target: none"
+set ::phrases_target ""
+set ::phrases_wait ""
+set ::phrases_unraised ""
+set ::phrases_tkx [expr {![catch {package require TkX}]}]
+
+# Every TkX call lives in these procs so tests can replace them.
+proc phrases_x_active {} {
+    set id [TkX::active_window]
+    expr {$id eq "0x0" ? "" : $id}
+}
+proc phrases_x_pid {id} { dict get [TkX::get_props $id] pid }
+proc phrases_x_title {id} {
+    foreach w [TkX::list_windows] {
+        if {[dict get $w id] eq $id} { return [dict get $w title] }
+    }
+    error "no window $id"
+}
+proc phrases_x_activate {id} { TkX::activate_id $id }
+
+proc phrases_type {text} {
+    ::worker::send_async $::output::worker_name [list ::output::worker::type_text $text]
+}
+
+proc phrases_tick {} {
+    if {![catch {phrases_x_active} id] && $id ne "" &&
+        ![catch {phrases_x_pid $id} p] && $p != [pid]} {
+        set ::phrases_target $id
+    }
+    if {$id eq $::phrases_unraised} { set ::phrases_unraised "" }
+    if {$::phrases_target eq ""} return
+    if {[catch {phrases_x_title $::phrases_target} title]} {
+        set ::phrases_target ""
+        set ::phrases_label "Target: none"
+    } else {
+        set ::phrases_label "Target: $title[expr {$::phrases_unraised eq $::phrases_target ? { (not raised)} : {}}]"
+    }
+}
+
+proc phrases_tick_loop {} {
+    catch phrases_tick
+    after 200 phrases_tick_loop
+}
+
+proc phrases_pick {x y} {
+    set t .phrases.text
+    set i [$t index @$x,$y]
+    if {[llength [$t tag ranges sel]] && [$t compare sel.first <= $i] &&
+        [$t compare $i < sel.last]} {
+        return [$t get sel.first sel.last]
+    }
+    $t get "$i linestart" "$i lineend"
+}
+
+proc phrases_send {text} {
+    if {$text eq ""} return
+    clipboard clear
+    clipboard append $text
+    after cancel $::phrases_wait
+    set ::phrases_unraised ""
+    if {$::phrases_target eq ""} return
+    catch {phrases_x_activate $::phrases_target}
+    phrases_await $::phrases_target $text [expr {[clock milliseconds] + 500}]
+}
+
+proc phrases_await {id text deadline} {
+    if {![catch {phrases_x_active} now] && $now eq $id} {
+        phrases_type $text
+    } elseif {[clock milliseconds] >= $deadline} {
+        set ::phrases_unraised $id
+        catch phrases_tick
+    } else {
+        set ::phrases_wait [after 20 [list phrases_await $id $text $deadline]]
+    }
+}
+
+proc phrases_on_right_click {x y} {
+    phrases_send [phrases_pick $x $y]
+}
 
 proc phrases_init {} {
     catch {destroy .phrases}
     frame .phrases
+    # -width 1 stops a long title from widening the window; grid stretches it.
     label .phrases.target -textvariable ::phrases_label -anchor w -width 1
     text .phrases.text -height 10 -undo 1 -wrap char \
         -yscrollcommand [list .phrases.vsb set]
@@ -23,6 +102,17 @@ proc phrases_init {} {
     .phrases.text edit reset
     .phrases.text edit modified 0
     bind .phrases.text <<Modified>> phrases_on_modified
+    bind .phrases.text <Button-3> {phrases_on_right_click %x %y}
+
+    set ::phrases_target ""
+    set ::phrases_unraised ""
+    after cancel phrases_tick_loop
+    if {$::phrases_tkx} {
+        set ::phrases_label "Target: none"
+        phrases_tick_loop
+    } else {
+        set ::phrases_label "Target: none (TkX not loaded)"
+    }
 }
 
 proc phrases_on_modified {} {

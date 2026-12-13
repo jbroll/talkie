@@ -24,14 +24,37 @@ if {[catch {package require Tk}]} {
 source [file join $here .. config.tcl]
 testConstraint tk $tkAvailable
 
+proc phrases_stub {active pids titles} {
+    set ::stub_active $active; set ::stub_pids $pids; set ::stub_titles $titles
+    set ::stub_log {}
+    set ::stub_on_activate $active
+    proc phrases_x_active {} { return $::stub_active }
+    proc phrases_x_pid {id} { dict get $::stub_pids $id }
+    proc phrases_x_title {id} { dict get $::stub_titles $id }
+    proc phrases_x_activate {id} {
+        lappend ::stub_log [list activate $id]
+        set ::stub_active $::stub_on_activate
+    }
+    proc phrases_type {text} { lappend ::stub_log [list type $text] }
+}
+
 proc phrases_reset {{items {}}} {
     catch {destroy .phrases}
     catch {trace remove variable ::config write config_save}
     array unset ::config
     array set ::config [list phrases $items]
+    phrases_stub "" {} {}
+}
+
+proc phrases_wait {ms} {
+    after $ms {set ::done 1}
+    vwait ::done
 }
 
 proc phrases_cleanup {} {
+    after cancel phrases_tick_loop
+    catch {after cancel $::phrases_wait}
+    set ::phrases_tkx 1
     catch {destroy .phrases}
     catch {trace remove variable ::config write config_save}
     array unset ::config
@@ -149,6 +172,182 @@ test phrases-config-reload-legacy "config_reload decodes the legacy string form"
     catch {file delete -force [config_file]}
     phrases_cleanup
 } -result {1 3}
+
+test tick-foreign "a foreign active window becomes the target" -constraints tk -body {
+    phrases_reset
+    phrases_stub 0x10 {0x10 77} {0x10 xterm}
+    phrases_init; phrases_tick
+    list $::phrases_target $::phrases_label
+} -cleanup {
+    phrases_cleanup
+} -result {0x10 {Target: xterm}}
+
+test tick-own-pid "Talkie's own window never becomes the target" -constraints tk -body {
+    phrases_reset; phrases_stub "" {} {}
+    phrases_init
+    set ::phrases_target 0x10
+    phrases_stub 0x20 [list 0x20 [pid] 0x10 77] {0x10 xterm 0x20 talkie}
+    phrases_tick
+    set ::phrases_target
+} -cleanup {
+    phrases_cleanup
+} -result 0x10
+
+test tick-none-active "no active window keeps the target" -constraints tk -body {
+    phrases_reset; phrases_stub "" {} {0x10 xterm}
+    phrases_init
+    set ::phrases_target 0x10
+    phrases_tick
+    set ::phrases_target
+} -cleanup {
+    phrases_cleanup
+} -result 0x10
+
+test tick-pid-zero "a window with no pid is a target" -constraints tk -body {
+    phrases_reset; phrases_stub 0x30 {0x30 0} {0x30 desk}
+    phrases_init; phrases_tick
+    set ::phrases_target
+} -cleanup {
+    phrases_cleanup
+} -result 0x30
+
+test tick-target-gone "a closed target clears" -constraints tk -body {
+    phrases_reset; phrases_stub "" {} {0x10 xterm}
+    phrases_init
+    set ::phrases_target 0x10
+    phrases_tick
+    set ::stub_titles {}
+    phrases_tick
+    list $::phrases_target $::phrases_label
+} -cleanup {
+    phrases_cleanup
+} -result {{} {Target: none}}
+
+test tick-throws "an error in the loop is swallowed" -constraints tk -body {
+    phrases_reset; phrases_stub "" {} {0x10 xterm}
+    phrases_init
+    set ::phrases_target 0x10
+    proc phrases_x_active {} { error boom }
+    phrases_tick_loop
+    set ::phrases_target
+} -cleanup {
+    phrases_cleanup
+} -result 0x10
+
+test pick-line "no selection picks the line under the pointer" -constraints tk -body {
+    phrases_reset; phrases_init
+    .phrases.text insert 1.0 "one\ntwo"; update
+    lassign [.phrases.text bbox 2.1] x y
+    phrases_pick $x $y
+} -cleanup {
+    phrases_cleanup
+} -result two
+
+test pick-selection "a click inside the selection picks it, outside picks the line" -constraints tk -body {
+    phrases_reset; phrases_init
+    .phrases.text insert 1.0 "one\ntwo"; update
+    .phrases.text tag add sel 1.0 1.2
+    lassign [.phrases.text bbox 1.0] x1 y1
+    lassign [.phrases.text bbox 2.1] x2 y2
+    list [phrases_pick $x1 $y1] [phrases_pick $x2 $y2]
+} -cleanup {
+    phrases_cleanup
+} -result {on two}
+
+test pick-empty-line "an empty line sends nothing" -constraints tk -body {
+    phrases_reset; phrases_stub 0x10 {0x10 77} {0x10 xterm}
+    phrases_init
+    .phrases.text insert 1.0 "one\n\nthree"; update
+    clipboard clear; clipboard append keep
+    lassign [.phrases.text bbox 2.0] x y
+    set picked [phrases_pick $x $y]
+    phrases_send $picked
+    list $picked $::stub_log [clipboard get]
+} -cleanup {
+    phrases_cleanup
+} -result {{} {} keep}
+
+test send-types "Send copies, activates, then types" -constraints tk -body {
+    phrases_reset; phrases_stub "" {0x10 77} {0x10 xterm}
+    phrases_init
+    set ::phrases_target 0x10; set ::stub_on_activate 0x10
+    phrases_send {ls -la}
+    phrases_wait 100
+    list $::stub_log [clipboard get]
+} -cleanup {
+    phrases_cleanup
+} -result {{{activate 0x10} {type {ls -la}}} {ls -la}}
+
+test send-special "Tcl-special text is typed unchanged" -constraints tk -body {
+    phrases_reset; phrases_stub "" {0x10 77} {0x10 xterm}
+    phrases_init
+    set ::phrases_target 0x10; set ::stub_on_activate 0x10
+    phrases_send {echo "$HOME" [x] {y} \z}
+    phrases_wait 100
+    lindex $::stub_log 1 1
+} -cleanup {
+    phrases_cleanup
+} -result {echo "$HOME" [x] {y} \z}
+
+test send-no-target "without a target Send only copies" -constraints tk -body {
+    phrases_reset; phrases_init
+    phrases_send hello
+    list $::stub_log [clipboard get]
+} -cleanup {
+    phrases_cleanup
+} -result {{} hello}
+
+test send-not-raised "a window that never activates gets no text" -constraints tk -body {
+    phrases_reset; phrases_stub "" {0x10 77} {0x10 xterm}
+    phrases_init
+    set ::phrases_target 0x10; set ::stub_on_activate ""
+    phrases_send hi
+    phrases_wait 600
+    list $::stub_log $::phrases_label
+} -cleanup {
+    phrases_cleanup
+} -result {{{activate 0x10}} {Target: xterm (not raised)}}
+
+test send-supersedes "a second Send cancels the first wait" -constraints tk -body {
+    phrases_reset; phrases_stub "" {0x10 77} {0x10 xterm}
+    phrases_init
+    set ::phrases_target 0x10; set ::stub_on_activate ""
+    phrases_send a
+    set ::stub_on_activate 0x10
+    phrases_send b
+    phrases_wait 100
+    lsearch -all -inline -index 0 $::stub_log type
+} -cleanup {
+    phrases_cleanup
+} -result {{type b}}
+
+test send-no-feedback "Send does not log as dictation" -constraints tk -setup {
+    set ::fb_log {}
+    namespace eval ::feedback {}
+    proc ::feedback::inject {text} { lappend ::fb_log $text }
+} -body {
+    phrases_reset; phrases_stub "" {0x10 77} {0x10 xterm}
+    phrases_init
+    set ::phrases_target 0x10; set ::stub_on_activate 0x10
+    phrases_send hi
+    phrases_wait 100
+    set ::fb_log
+} -cleanup {
+    rename ::feedback::inject {}
+    phrases_cleanup
+} -result {}
+
+test no-tkx "without TkX Send only copies" -constraints tk -body {
+    phrases_reset
+    set ::phrases_tkx 0
+    phrases_init
+    phrases_send x
+    set scripts [lmap id [after info] {lindex [after info $id] 0}]
+    list $::phrases_label [lsearch -inline $scripts *phrases_tick_loop*] \
+        $::stub_log [clipboard get]
+} -cleanup {
+    phrases_cleanup
+} -result {{Target: none (TkX not loaded)} {} {} x}
 
 cleanupTests
 catch {file delete -force $::phrases_cfg_dir}

@@ -24,7 +24,7 @@ The application monitors microphone input, performs voice activity detection, tr
 - Utterance-level confidence filtering
 - Keyboard event simulation via uinput
 - Voice command macro system (punctuation, symbols, formatting)
-- Clipboard phrase macros: an editable phrase list under the partial-text line for pasting canned text
+- Guide pane: a free-form text pane under the partial-text line; right-click sends a line or selection to the last window you worked in
 - External control via file-based IPC
 - Persistent JSON configuration with XDG support
 - Single-instance enforcement (TCP socket on port 47823)
@@ -49,7 +49,7 @@ src/
 ├── output.tcl          # Post-processing (filters, textproc) + uinput typing
 ├── textproc.tcl        # Macro-based text preprocessing and voice commands
 ├── ui-layout.tcl       # Tk interface
-├── phrases.tcl         # Editable clipboard phrase macros under the partial line
+├── phrases.tcl         # Guide pane: free-form text with right-click Send to the last active window
 ├── feedback.tcl        # Feedback logging
 ├── vad_silero.tcl      # Silero VAD (OpenVINO, CPU/NPU) with resampling
 ├── vosk.tcl            # Vosk engine helpers
@@ -196,8 +196,21 @@ The GUI window appears. Only one instance runs at a time; additional launches ra
 ### Main window meters
 `Audio` is the live input level; the next readout follows the configured silence detector — `Thr: 25.00` for the energy threshold, `VAD: 0.832` for Silero (dashes until its first inference). It turns green while speech is detected. `Buf` is audio-worker health (`OK` normally). A red `STORM` lamp means one segment has stayed active longer than `vad_storm_seconds` (the VAD is stuck on); it clears when the segment ends. Each result line shows confidence and utterance duration — `(95) [2.3s]: hello there` — and the log mirrors it as `FINAL: (95) (2.3s) hello there`.
 
-### Phrase macros
-The phrase list sits below the partial-text line. Type a phrase into a row and press Enter; a fresh empty row appears below it. Each row's Copy button puts that phrase on the X clipboard for Ctrl-V pasting. Pressing Enter in a middle row moves focus down. Clearing a row leaves an empty slot. The list shows 10 rows and scrolls past that. Every edit saves to `~/.talkie.conf`.
+### Guide pane
+A free-form text pane sits below the partial-text line. Every edit saves to `~/.talkie.conf`.
+
+Right-click sends the line under the pointer, or the selection when the click is inside it. Send always copies the text to the clipboard. When a target window is known, Send also raises that window and types the text with no trailing newline.
+
+The target is the last window you worked in that is not Talkie. The `Target:` label above the pane shows it:
+
+- `Target: <title>`: the window Send will use.
+- `Target: none`: no target yet. Send only copies.
+- `Target: none (TkX not loaded)`: TkX is missing. Send only copies.
+- `Target: <title> (not raised)`: the window manager did not activate the target within 500 ms. Nothing was typed.
+
+Only US-layout ASCII, Tab and newline are typed, so the clipboard holds the exact copy. Tab is sent as a Tab keypress: a shell prompt runs completion, a form moves focus, and only an editor inserts a tab.
+
+TkX comes from `jbr.tcl`: `make -C ~/src/jbr.tcl/tkx install`.
 
 ### Command-Line Interface
 ```bash
