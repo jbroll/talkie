@@ -26,8 +26,6 @@ Not in scope:
 - A keyboard gesture for Send. uinput keys pick up any modifier still held, so
   Ctrl-Return would type control characters into the target.
 - Typing non-ASCII text. The pane is for commands and plain English.
-- Moving TkX into `jbr.tcl`. That is separate work (call: build against
-  wider's copy now; the move later changes one `auto_path` line here).
 - Not yet decided, so not built: an editable tag line of command words,
   `Put`/`Get` against a named file, and the `|` `<` `>` pipe prefixes.
 
@@ -101,10 +99,11 @@ None of these raise an error dialog.
   `src/ui-layout.tcl` 353, `src/talkie.tcl` 222, `src/output.tcl` 281. The repo
   enforces no size cap and has no commit hooks or `scripts/pre-land`.
 - Gate: `cd src/tests && ./run-tests.sh` passes.
-- TkX is the critcl package built at `~/src/wider/tkx/lib/TkX` (Tcl 9, links
-  `-lX11 -lXext -lXrender`). Talkie adds `$HOME/src/wider/tkx/lib` to
-  `auto_path` beside the existing `thread3.0.5` entry in `src/talkie.tcl:38`
-  and requires it inside `catch`. No TkX source is copied into Talkie.
+- TkX is the critcl package from `jbr.tcl/tkx` (Tcl 9, links `-lX11 -lXext
+  -lXrender`), installed to `~/lib/TkX` by `make -C ~/src/jbr.tcl/tkx install`.
+  `~/lib` is on `tclsh`'s default `auto_path`, so Talkie adds no path and
+  requires TkX inside `catch`. No TkX source is copied into Talkie.
+  `docs`/README install notes name the dependency.
 - TkX commands used, with their real shapes:
   - `TkX::active_window` returns `0x<hex>`, `0x0` when none.
   - `TkX::activate_id <id>` sends `_NET_ACTIVE_WINDOW` and returns at once.
