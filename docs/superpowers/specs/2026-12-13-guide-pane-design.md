@@ -135,7 +135,8 @@ worker stubbed:
 - button 3 inside a selection sends the selection; outside it sends the line
 - Send with target: activates, waits for active, then passes exactly the text
   to `type_text`
-- `uinput::type` emits a Tab key for a tab character
+- Tab: no automated test, since `char_to_key` is static C behind a real
+  `/dev/uinput` device. Checked by hand: Send a line containing a tab.
 - Send with no target: nothing typed
 - target not active within 500 ms: nothing typed, label shows `(not raised)`
 - TkX not loaded: label text, no timer, Send copies only
