@@ -239,12 +239,10 @@ test tick-throws-pid "a pid lookup error keeps target and label" -constraints tk
     phrases_tick
     set ::stub_active 0x20
     proc phrases_x_pid {id} { error boom }
-    after cancel phrases_tick_loop
-    phrases_tick_loop
-    list $::phrases_target $::phrases_label [phrases_scheduled]
+    list [catch {phrases_tick}] $::phrases_target $::phrases_label
 } -cleanup {
     phrases_cleanup
-} -result {0x10 {Target: xterm} 1}
+} -result {0 0x10 {Target: xterm}}
 
 test tick-throws-title "a title lookup error keeps target and label" -constraints tk -body {
     phrases_reset; phrases_stub "" {} {0x10 xterm}
@@ -252,12 +250,34 @@ test tick-throws-title "a title lookup error keeps target and label" -constraint
     set ::phrases_target 0x10
     phrases_tick
     proc phrases_x_title {id} { error boom }
-    after cancel phrases_tick_loop
-    phrases_tick_loop
-    list $::phrases_target $::phrases_label [phrases_scheduled]
+    list [catch {phrases_tick}] $::phrases_target $::phrases_label
 } -cleanup {
     phrases_cleanup
-} -result {0x10 {Target: xterm} 1}
+} -result {0 0x10 {Target: xterm}}
+
+test tick-loop-rearms "the loop reschedules after a tick that throws" -constraints tk -body {
+    phrases_reset; phrases_init
+    after cancel phrases_tick_loop
+    rename phrases_tick phrases_tick_real
+    proc phrases_tick {} { error boom }
+    list [catch {phrases_tick_loop}] [phrases_scheduled]
+} -cleanup {
+    rename phrases_tick {}
+    rename phrases_tick_real phrases_tick
+    phrases_cleanup
+} -result {0 1}
+
+test send-lookup-error "a title lookup error on Send only copies and keeps the target" -constraints tk -body {
+    phrases_reset; phrases_stub "" {} {0x10 xterm}
+    phrases_init
+    set ::phrases_target 0x10
+    phrases_tick
+    proc phrases_x_title {id} { error boom }
+    phrases_send x
+    list [clipboard get] $::stub_log $::phrases_target $::phrases_label
+} -cleanup {
+    phrases_cleanup
+} -result {x {} 0x10 {Target: xterm}}
 
 test send-target-gone "Send to a vanished target only copies and clears it" -constraints tk -body {
     phrases_reset; phrases_stub "" {} {}
