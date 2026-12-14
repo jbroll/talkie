@@ -24,7 +24,7 @@ The application monitors microphone input, performs voice activity detection, tr
 - Utterance-level confidence filtering
 - Keyboard event simulation via uinput
 - Voice command macro system (punctuation, symbols, formatting)
-- Guide pane: a free-form text pane under the partial-text line; right-click sends a line or selection to the last window you worked in
+- Guide pane: a free-form text pane under the partial-text line; right-click sends the cursor's line or the selection to the last window you worked in
 - External control via file-based IPC
 - Persistent JSON configuration with XDG support
 - Single-instance enforcement (TCP socket on port 47823)
@@ -218,6 +218,8 @@ The target is the last window you worked in that is not Talkie. Talkie's own win
 
 Only US-layout ASCII, Tab and newline are typed, so the clipboard holds the exact copy. Tab is sent as a Tab keypress: a shell prompt runs completion, a form moves focus, and only an editor inserts a tab.
 
+With focus-follows-mouse, the pointer is still over Talkie after Send. Keep it still until the text has been typed: moving it inside Talkie takes focus back, and the rest of the text lands in the guide pane.
+
 Send needs TkX. See step 5 under Installation.
 
 ### Command-Line Interface
@@ -354,6 +356,9 @@ List devices and update the config: `pactl list sources short` (PulseAudio).
 
 ### Speech Engine Model Not Found
 Verify the model directory in the config matches an actual directory under `models/`. A failed engine no longer crashes startup — the GUI comes up with a warning so you can pick a working engine in Settings.
+
+### Guide pane Send raises the target but types nothing
+The label shows `(not raised)`. The installed TkX is older than this Talkie and its activation request is one xfwm4 raises without focusing when focus follows the mouse. Rebuild it with `make -C ~/src/jbr.tcl/tkx install` and restart Talkie.
 
 ### Which engines can use the NPU?
 `sherpa-onnx` and `vosk` run on the CPU: the prebuilt sherpa-onnx library exposes CPU/CUDA/CoreML, not an Intel-NPU ASR path. `whisper-ov` can run on the NPU (`whisperov_device = NPU`). The VAD "Device" (CPU/NPU) option applies to **Silero VAD only**.

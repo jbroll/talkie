@@ -17,7 +17,7 @@ Talkie is a modular speech-to-text application for Linux. See [README.md](README
 - `src/output.tcl` - Post-processing (filters, textproc) + uinput typing
 - `src/audio.tcl` - Result display, transcription state, device enumeration
 - `src/worker.tcl` - Reusable worker thread abstraction
-- `src/phrases.tcl` - Guide pane: free-form text under the partial box; right-click sends a line or selection to the last active window (TkX for the target, uinput for typing)
+- `src/phrases.tcl` - Guide pane: free-form text under the partial box; right-click sends the insertion cursor's line, or the selection, to the last active window with no trailing newline (TkX for the target, uinput for typing). Activation must carry the click's X time (`%t`), or xfwm4 with focus-follows-mouse raises the target without focusing it.
 
 ### Threading Model
 - **Audio Worker**: PortAudio callbacks, queues to Processing (never blocks)
