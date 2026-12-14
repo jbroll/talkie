@@ -17,6 +17,7 @@ Talkie is a modular speech-to-text application for Linux. See [README.md](README
 - `src/output.tcl` - Post-processing (filters, textproc) + uinput typing
 - `src/audio.tcl` - Result display, transcription state, device enumeration
 - `src/worker.tcl` - Reusable worker thread abstraction
+- `src/phrases.tcl` - Guide pane: free-form text under the partial box; right-click sends a line or selection to the last active window (TkX for the target, uinput for typing)
 
 ### Threading Model
 - **Audio Worker**: PortAudio callbacks, queues to Processing (never blocks)
@@ -70,7 +71,12 @@ Talkie is a modular speech-to-text application for Linux. See [README.md](README
 cd src
 make build          # Build all critcl packages
 ./talkie.sh         # Run application (sets up OpenVINO paths)
+cd tests && ./run-tests.sh --no-npu   # Full suite under its own Xvfb
 ```
+
+TkX (`package require TkX`, installed at `~/lib/TkX` from `~/src/jbr.tcl/tkx`) is optional and is only called through the `phrases_x_*` procs in `src/phrases.tcl`, so tests can stub it.
+
+Land with `land <branch>`. The repo is ungated: `land-ungated` in the root marks it as having no org-hooks.
 
 ## Model Data
 

@@ -145,7 +145,9 @@ Within `sherpa-onnx`, behavior is model-driven: the engine inspects the director
 ### Tcl Packages
 - Tk, Thread, json
 - jbr::unix, jbr::filewatch, jbr::pipe (used by textproc)
+- jbr::layout, jbr::layoutoption, jbr::layoutdialog, jbr::layoutoptmenu (the GUI)
 - pa, audio, uinput, vosk, sherpa, ov, genai (critcl)
+- TkX (critcl, from `jbr.tcl`), optional. The guide pane uses it to find and raise the target window.
 
 ### Speech Engine Models
 Place under the `models/` directory:
@@ -184,6 +186,12 @@ See [MODELS.md](MODELS.md). Example (a fast, high-quality English offline model)
 tools/install-parakeet-model.sh   # Parakeet TDT 0.6B into models/sherpa-onnx/
 ```
 
+### 5. Install TkX (optional, for the guide pane's Send)
+```bash
+make -C ~/src/jbr.tcl/tkx install   # builds TkX and copies it to ~/lib/TkX
+```
+`~/lib` is on the default `auto_path` of a Tcl installed under `~`, so Talkie needs no path setting. Without TkX the guide pane still copies to the clipboard.
+
 ## Usage
 
 ### Starting the Application
@@ -197,7 +205,7 @@ The GUI window appears. Only one instance runs at a time; additional launches ra
 `Audio` is the live input level; the next readout follows the configured silence detector — `Thr: 25.00` for the energy threshold, `VAD: 0.832` for Silero (dashes until its first inference). It turns green while speech is detected. `Buf` is audio-worker health (`OK` normally). A red `STORM` lamp means one segment has stayed active longer than `vad_storm_seconds` (the VAD is stuck on); it clears when the segment ends. Each result line shows confidence and utterance duration — `(95) [2.3s]: hello there` — and the log mirrors it as `FINAL: (95) (2.3s) hello there`.
 
 ### Guide pane
-A free-form text pane sits below the partial-text line. Every edit saves to `~/.talkie.conf`.
+A free-form text pane sits below the partial-text line. Every edit saves to `~/.talkie.conf`, one list element per line. Ctrl-Z undoes edits.
 
 Right-click sends the line under the pointer, or the selection when the click is inside it. Send happens when the right button is released. Send always copies the text to the clipboard. When a target window is known, Send also raises that window and types the text with no trailing newline.
 
@@ -210,7 +218,7 @@ The target is the last window you worked in that is not Talkie. Talkie's own win
 
 Only US-layout ASCII, Tab and newline are typed, so the clipboard holds the exact copy. Tab is sent as a Tab keypress: a shell prompt runs completion, a form moves focus, and only an editor inserts a tab.
 
-TkX comes from `jbr.tcl`: `make -C ~/src/jbr.tcl/tkx install`.
+Send needs TkX. See step 5 under Installation.
 
 ### Command-Line Interface
 ```bash
@@ -316,7 +324,11 @@ Talkie logs to `~/.config/talkie/feedback.jsonl` (JSON Lines) for analysis.
 cd src && make build       # all critcl packages
 cd src/sherpa && make test # sherpa binding tests (needs the C lib + models)
 cd src/tests && tclsh all_tests.tcl
+cd src/tests && ./run-tests.sh --no-npu   # same suite under its own Xvfb, so the Tk tests run headless
 ```
+
+### Landing
+Work reaches `main` through `land <branch>` from org-hooks. This repo has no commit hooks; the `land-ungated` file in the root says so and lets `land` proceed.
 
 ### Adding a Speech Engine
 1. Add an entry to `engine_registry` in `src/engine.tcl`.
