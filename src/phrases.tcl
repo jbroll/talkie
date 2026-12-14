@@ -65,14 +65,14 @@ proc phrases_tick_loop {} {
     after 200 phrases_tick_loop
 }
 
-proc phrases_pick {x y} {
+# The selection, else the insertion cursor's line. No trailing newline, so the
+# user presses Return in the target themselves.
+proc phrases_pick {} {
     set t .phrases.text
-    set i [$t index @$x,$y]
-    if {[llength [$t tag ranges sel]] && [$t compare sel.first <= $i] &&
-        [$t compare $i < sel.last]} {
-        return [$t get sel.first sel.last]
+    if {[llength [$t tag ranges sel]]} {
+        return [string trimright [$t get sel.first sel.last] \n]
     }
-    $t get "$i linestart" "$i lineend"
+    $t get "insert linestart" "insert lineend"
 }
 
 proc phrases_send {text {time 1}} {
@@ -99,8 +99,8 @@ proc phrases_await {id text deadline} {
     }
 }
 
-proc phrases_on_right_click {x y time} {
-    phrases_send [phrases_pick $x $y] $time
+proc phrases_on_right_click {time} {
+    phrases_send [phrases_pick] $time
 }
 
 proc phrases_init {} {
@@ -127,7 +127,7 @@ proc phrases_init {} {
     .phrases.text edit reset
     .phrases.text edit modified 0
     bind .phrases.text <<Modified>> phrases_on_modified
-    bind .phrases.text <ButtonRelease-3> {phrases_on_right_click %x %y %t}
+    bind .phrases.text <ButtonRelease-3> {phrases_on_right_click %t}
 
     set ::phrases_target ""
     set ::phrases_unraised ""

@@ -207,7 +207,7 @@ The GUI window appears. Only one instance runs at a time; additional launches ra
 ### Guide pane
 A free-form text pane sits below the partial-text line. Every edit saves to `~/.talkie.conf`, one list element per line. Ctrl-Z undoes edits.
 
-Right-click sends the line under the pointer, or the selection when the click is inside it. Send happens when the right button is released. Send always copies the text to the clipboard. When a target window is known, Send also raises that window and types the text with no trailing newline.
+Left-click a line to put the cursor on it, then right-click anywhere in the pane to send that line. When text is selected, right-click sends the selection instead. Trailing newlines are never sent, so the text waits in the target for you to press Return. Send happens when the right button is released. Send always copies the text to the clipboard. When a target window is known, Send also raises that window and types the text.
 
 The target is the last window you worked in that is not Talkie. Talkie's own windows, including Settings and message boxes, are never the target. The `Target:` label above the pane shows it:
 

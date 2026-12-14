@@ -291,33 +291,41 @@ test send-target-gone "Send to a vanished target only copies and clears it" -con
     phrases_cleanup
 } -result {x {} {} {Target: none}}
 
-test pick-line "no selection picks the line under the pointer" -constraints tk -body {
+test pick-line "no selection picks the line holding the insertion cursor" -constraints tk -body {
     phrases_reset; phrases_init
-    .phrases.text insert 1.0 "one\ntwo"; update
-    lassign [.phrases.text bbox 2.1] x y
-    phrases_pick $x $y
+    .phrases.text insert 1.0 "one\ntwo\nthree"
+    .phrases.text mark set insert 2.1
+    phrases_pick
 } -cleanup {
     phrases_cleanup
 } -result two
 
-test pick-selection "a click inside the selection picks it, outside picks the line" -constraints tk -body {
+test pick-selection "a selection wins over the cursor line" -constraints tk -body {
     phrases_reset; phrases_init
-    .phrases.text insert 1.0 "one\ntwo"; update
+    .phrases.text insert 1.0 "one\ntwo"
+    .phrases.text mark set insert 2.1
     .phrases.text tag add sel 1.0 1.2
-    lassign [.phrases.text bbox 1.0] x1 y1
-    lassign [.phrases.text bbox 2.1] x2 y2
-    list [phrases_pick $x1 $y1] [phrases_pick $x2 $y2]
+    phrases_pick
 } -cleanup {
     phrases_cleanup
-} -result {on two}
+} -result on
+
+test pick-no-final-newline "trailing newlines are dropped, inner ones kept" -constraints tk -body {
+    phrases_reset; phrases_init
+    .phrases.text insert 1.0 "one\ntwo\n\nfour"
+    .phrases.text tag add sel 1.0 4.0
+    phrases_pick
+} -cleanup {
+    phrases_cleanup
+} -result "one\ntwo"
 
 test pick-empty-line "an empty line sends nothing" -constraints tk -body {
     phrases_reset; phrases_stub 0x10 {0x10 77} {0x10 xterm}
     phrases_init
-    .phrases.text insert 1.0 "one\n\nthree"; update
+    .phrases.text insert 1.0 "one\n\nthree"
+    .phrases.text mark set insert 2.0
     clipboard clear; clipboard append keep
-    lassign [.phrases.text bbox 2.0] x y
-    set picked [phrases_pick $x $y]
+    set picked [phrases_pick]
     phrases_send $picked
     list $picked $::stub_log [clipboard get]
 } -cleanup {
@@ -340,11 +348,11 @@ test send-event-time "Right-click passes the event time to activation" -constrai
     phrases_init
     set ::phrases_target 0x10; set ::stub_on_activate 0x10
     update
-    phrases_on_right_click 5 5 123456
+    phrases_on_right_click 123456
     list [bind .phrases.text <ButtonRelease-3>] $::stub_time
 } -cleanup {
     phrases_cleanup
-} -result {{phrases_on_right_click %x %y %t} 123456}
+} -result {{phrases_on_right_click %t} 123456}
 
 test send-special "Tcl-special text is typed unchanged" -constraints tk -body {
     phrases_reset; phrases_stub "" {0x10 77} {0x10 xterm}
