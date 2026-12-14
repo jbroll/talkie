@@ -17,7 +17,8 @@ proc phrases_x_title {id} {
         return -code error -errorcode {PHRASES GONE} "no window $id"
     }
 }
-proc phrases_x_activate {id} { TkX::activate_id $id }
+# xfwm4 focuses the window only when the request carries a non-zero time.
+proc phrases_x_activate {id time} { TkX::activate_id $id $time }
 
 # Tk sets _NET_WM_PID only on a toplevel with WM_CLIENT_MACHINE; without it
 # Settings and message boxes report pid 0 and would become targets.
@@ -74,14 +75,16 @@ proc phrases_pick {x y} {
     $t get "$i linestart" "$i lineend"
 }
 
-proc phrases_send {text} {
+proc phrases_send {text {time 1}} {
     if {$text eq ""} return
     clipboard clear
     clipboard append $text
     after cancel $::phrases_wait
     set ::phrases_unraised ""
     if {$::phrases_target eq "" || ![phrases_refresh]} return
-    catch {phrases_x_activate $::phrases_target}
+    if {[catch {phrases_x_activate $::phrases_target $time} err]} {
+        puts stderr "phrases: activate failed: $err"
+    }
     phrases_await $::phrases_target $text [expr {[clock milliseconds] + 500}]
 }
 
@@ -96,8 +99,8 @@ proc phrases_await {id text deadline} {
     }
 }
 
-proc phrases_on_right_click {x y} {
-    phrases_send [phrases_pick $x $y]
+proc phrases_on_right_click {x y time} {
+    phrases_send [phrases_pick $x $y] $time
 }
 
 proc phrases_init {} {
@@ -124,7 +127,7 @@ proc phrases_init {} {
     .phrases.text edit reset
     .phrases.text edit modified 0
     bind .phrases.text <<Modified>> phrases_on_modified
-    bind .phrases.text <ButtonRelease-3> {phrases_on_right_click %x %y}
+    bind .phrases.text <ButtonRelease-3> {phrases_on_right_click %x %y %t}
 
     set ::phrases_target ""
     set ::phrases_unraised ""

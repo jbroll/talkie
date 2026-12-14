@@ -37,8 +37,9 @@ proc phrases_stub {active pids titles} {
         }
         dict get $::stub_titles $id
     }
-    proc phrases_x_activate {id} {
+    proc phrases_x_activate {id time} {
         lappend ::stub_log [list activate $id]
+        set ::stub_time $time
         set ::stub_active $::stub_on_activate
     }
     proc phrases_type {text} { lappend ::stub_log [list type $text] }
@@ -333,6 +334,17 @@ test send-types "Send copies, activates, then types" -constraints tk -body {
 } -cleanup {
     phrases_cleanup
 } -result {{{activate 0x10} {type {ls -la}}} {ls -la}}
+
+test send-event-time "Right-click passes the event time to activation" -constraints tk -body {
+    phrases_reset {hello}; phrases_stub "" {0x10 77} {0x10 xterm}
+    phrases_init
+    set ::phrases_target 0x10; set ::stub_on_activate 0x10
+    update
+    phrases_on_right_click 5 5 123456
+    list [bind .phrases.text <ButtonRelease-3>] $::stub_time
+} -cleanup {
+    phrases_cleanup
+} -result {{phrases_on_right_click %x %y %t} 123456}
 
 test send-special "Tcl-special text is typed unchanged" -constraints tk -body {
     phrases_reset; phrases_stub "" {0x10 77} {0x10 xterm}
