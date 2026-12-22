@@ -33,3 +33,9 @@ test: 84 ordinary results also exceed 9.
 
 - Real speech in the same segment as a loop is dropped with it.
 - The decode still runs to its token limit first, so the delay remains.
+
+## Tutorial: set up a machine for Talkie
+
+New users need a walkthrough for giving Talkie access to their input devices.
+Cover choosing and testing a microphone, and access to `/dev/uinput`, which
+Talkie types through. Some systems allow only root to open it.
