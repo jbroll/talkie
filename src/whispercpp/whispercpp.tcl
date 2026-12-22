@@ -5,7 +5,7 @@ set wcpp $::env(HOME)/.local/lib/whisper.cpp
 critcl::cflags -x c++ -std=c++17 \
     -I[file join [file dirname [file dirname [file normalize [info script]]]] common] \
     -I$wcpp/include
-critcl::clibraries -L/home/john/pkg/install/lib -ltclstub -lstdc++ -ldl
+critcl::clibraries -L[dict getdef [array get ::env] TALKIE_TCL_LIB /home/john/pkg/install/lib] -ltclstub -lstdc++ -ldl
 critcl::clibraries -L$wcpp -lwhisper -lparakeet -lggml -lggml-base
 # DT_RPATH, not DT_RUNPATH: libwhisper finds libggml through it.
 critcl::ldflags -Wl,--disable-new-dtags -Wl,-rpath,$wcpp

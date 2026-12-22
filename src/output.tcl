@@ -35,10 +35,6 @@ namespace eval ::output {
 
                 # Post-processing setup (textproc + feedback), formerly the GEC worker's job
                 array set ::config { confidence_threshold 100 }
-                if {[lsearch -exact $::auto_path "$::env(HOME)/.local/lib/tcllib2.0"] < 0} {
-                    lappend ::auto_path "$::env(HOME)/.local/lib/tcllib2.0"
-                }
-                ::tcl::tm::path add "$::env(HOME)/lib/tcl8/site-tcl"
                 package require json
                 package require jbr::unix   ;# provides `cat` used by textproc_load_map
                 package require jbr::pipe   ;# provides `pipe`/`|` used by textproc

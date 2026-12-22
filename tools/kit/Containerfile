@@ -1,0 +1,5 @@
+FROM docker.io/library/almalinux:8
+RUN dnf -y -q install epel-release dnf-plugins-core && dnf config-manager --set-enabled powertools \
+ && dnf -y -q install gcc-toolset-14-gcc-c++ gcc-toolset-14-binutils make cmake git zip unzip diffutils file \
+    libX11-devel libXft-devel libXScrnSaver-devel libXext-devel libXrender-devel fontconfig-devel freetype-devel alsa-lib-devel zlib-devel \
+ && dnf clean all

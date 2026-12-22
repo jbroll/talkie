@@ -290,6 +290,7 @@ proc state_save {transcribing} {
 }
 
 proc state_file_watcher {} {
+    if {![file exists [state_file]]} { state_save 0 }
     filewatch [state_file] {set ::transcribing [state_load]} 500
 }
 

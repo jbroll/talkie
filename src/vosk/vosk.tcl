@@ -5,7 +5,7 @@ critcl::cflags -x c++ -std=c++17 \
     -I[file join [file dirname [file dirname [file normalize [info script]]]] common] \
     -I$::env(HOME)/.local/include
 critcl::clibraries -L$::env(HOME)/.local/lib -lvosk -lm -lstdc++
-critcl::clibraries -L/home/john/pkg/install/lib -ltclstub
+critcl::clibraries -L[dict getdef [array get ::env] TALKIE_TCL_LIB /home/john/pkg/install/lib] -ltclstub
 
 namespace eval vosk {}
 

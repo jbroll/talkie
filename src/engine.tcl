@@ -210,9 +210,6 @@ namespace eval ::engine {
                 array set config $config_dict
                 seed_floor
 
-                if {[lsearch -exact $::auto_path "$::env(HOME)/.local/lib/tcllib2.0"] < 0} {
-                    lappend ::auto_path "$::env(HOME)/.local/lib/tcllib2.0"
-                }
                 lappend ::auto_path [file join $script_dir vosk lib vosk]
                 lappend ::auto_path [file join $script_dir sherpa lib sherpa]
                 lappend ::auto_path [file join $script_dir audio lib audio]

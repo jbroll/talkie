@@ -34,11 +34,27 @@ proc handle_instance_request {sock addr port} {
 
 check_single_instance
 
-lappend auto_path "$::env(HOME)/.local/lib/tcllib2.0"
-lappend auto_path "$::env(HOME)/pkg/install/lib/thread3.0.5"
-::tcl::tm::path add "$::env(HOME)/lib/tcl8/site-tcl"
+set script_dir [file dirname [file normalize [info script]]]
+if {[info exists ::env(TALKIE_KIT_ID)]} {
+    set ::kit_id $::env(TALKIE_KIT_ID)
+    set ::package_paths [list [file join [file dirname $script_dir] lib]]
+    # A package installed on the machine must not stand in for one of the kit's
+    set auto_path [list $::tcl_library]
+    ::tcl::tm::path remove {*}[::tcl::tm::path list]
+} else {
+    set ::package_paths [list $::env(HOME)/.local/lib/tcllib2.0 \
+        $::env(HOME)/pkg/install/lib/thread3.0.5 $::env(HOME)/lib/tcl8/site-tcl]
+}
+lappend auto_path {*}$::package_paths
+::tcl::tm::path add {*}$::package_paths
 
-package require Tk
+try {
+    package require Tk
+} on error {message options} {
+    if {![string match "*display*" $message]} { return -options $options $message }
+    puts stderr "Talkie needs an X display"
+    exit 1
+}
 package require json
 package require Ttk
 package require jbr::unix
@@ -47,10 +63,9 @@ package require jbr::filewatch
 tk appname Talkie
 wm title . Talkie
 wm client . [info hostname]
-wm command . [list [info nameofexecutable] {*}$::argv0 {*}$::argv]
+wm command . [list [info nameofexecutable] {*}[expr {[info exists ::kit_id] ? "" : $::argv0}] {*}$::argv]
 wm protocol . WM_DELETE_WINDOW quit
 
-set script_dir [file dirname [file normalize [info script]]]
 lappend auto_path [file join $script_dir pa lib pa]
 lappend auto_path [file join $script_dir audio lib audio]
 lappend auto_path [file join $script_dir uinput lib uinput]

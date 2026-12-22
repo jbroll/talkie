@@ -1,0 +1,11 @@
+# name  version  URL, or path in this repository  SHA-256
+tcl        98f74013e2           https://github.com/tcltk/tcl/archive/98f74013e2f489e289ad1a7da4c87dd9715110b5.tar.gz       e5e3dc15f4a8e90f77cdffc8cd29107ca3dd7f7c63e28107e9bd51778ab3b469
+tk         21efe9a0a4           https://github.com/tcltk/tk/archive/21efe9a0a48e0e9fd95b6236f960d4d65028886e.tar.gz        7d3748fffb1fcb841d1bcdd81db9d71789750b3b033bd6d995d5e29db3fe6b93
+thread     3.0.5                https://github.com/tcltk/thread/archive/refs/tags/thread-3-0-5.tar.gz                      637e9ec407fa8220d4b8a5d05ff20a3322790aa66db1370d0e361e1175f20be9
+# The fork carries the fixes that let critcl build a Tk 9 extension (TkX)
+critcl     3.3.1-0ad230bd41     https://github.com/jbroll/critcl/archive/0ad230bd41cfeba84e97e9d599aacd79db895203.tar.gz   62602798dfa82333a123849e2c76e1369d38cefbbc84a9681c07408debfbb5f7
+jbr.tcl    8419618f82           https://github.com/jbroll/jbr.tcl/archive/8419618f829322851f56090b035d7fa75f810e77.tar.gz  789bd73405175c186b3e745fb2e898e03bb0414a6cc0dd7795e0c121d0ac465f
+tcllib     2.0                  https://github.com/tcltk/tcllib/archive/refs/tags/tcllib-2-0.tar.gz                        c239f54cedc2fc11eb9fd5a7bbf2df1e12965937cd7fd1110e17383ec8f5e632
+portaudio  19.7.0               https://github.com/PortAudio/portaudio/archive/refs/tags/v19.7.0.tar.gz                    5af29ba58bbdbb7bbcefaaecc77ec8fc413f0db6f4c4e286c40c3e1b83174fa0
+silero_vad_16k.xml  2026-12-22  models/vad/silero_vad_16k.xml  fce8ebeda570c8fbe65320940c804d1a23dccec80af29f3a6ec0c19b5214839d
+silero_vad_16k.bin  2026-12-22  models/vad/silero_vad_16k.bin  c07599f6aaaddd8ccc289e7ed0c7f85270202e5b44cf4b7fc953bf37d78a39f0

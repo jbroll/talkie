@@ -4,7 +4,7 @@ package require critcl
 
 # Configure critcl
 critcl::cflags -DUINPUT_MAX_NAME_SIZE=80
-critcl::clibraries -L/home/john/pkg/install/lib -ltclstub
+critcl::clibraries -L[dict getdef [array get ::env] TALKIE_TCL_LIB /home/john/pkg/install/lib] -ltclstub
 
 # Namespace
 namespace eval uinput {}

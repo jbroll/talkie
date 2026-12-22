@@ -1,0 +1,212 @@
+#!/usr/bin/env tclsh
+# unpack.test - the kit unpacks itself once, starts from any path, and removes old kits.
+# Run by hand after tools/kit/build.sh, which leaves the tclsh these small kits use.
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+set built [file normalize [file join $here .. .. .. build kit]]
+set tclsh [file join $built tclsh9.1]
+if {![file exists $tclsh]} { error "run tools/kit/build.sh first: no $tclsh" }
+
+testConstraint noexecMount [expr {![catch {exec unshare -rm mount -t tmpfs -o noexec tmpfs /mnt}]}]
+testConstraint notRoot [expr {$::tcl_platform(user) ne "root"}]
+
+set work [file tempdir [file join $built unpack]]
+
+# The payload prints its own folder. With HOLD set it maps a library and waits for input.
+proc make_kit {id} {
+    set vfs [file join $::work vfs-$id]
+    set src [file join $vfs payload src]
+    file mkdir $src [file join $vfs payload lib many]
+    file copy [file join $::built vfs tcl_library] $vfs
+    file copy [file join $::here .. main.tcl] $vfs
+    file copy [glob [file join $::built vfs payload lib thread3.0.5 *.so]] [file join $vfs payload lib thread.so]
+    # Enough files that simultaneous starts overlap
+    for {set i 0} {$i < 500} {incr i} { writeFile [file join $vfs payload lib many $i] $i }
+    writeFile [file join $vfs kit-id] $id\n
+    writeFile [file join $src talkie.tcl] {
+        set root [file dirname [file dirname [file normalize [info script]]]]
+        puts [list $root [llength [glob -directory $root/lib/many *]] $env(TALKIE_KIT_ID)]
+        if {[info exists env(MARK)]} { puts \u2713 }
+        if {[info exists env(HOLD)]} {
+            load $root/lib/thread.so Thread
+            puts ready
+            flush stdout
+            gets stdin
+        }
+    }
+    set kit [file join $::work talkie-$id]
+    zipfs mkimg $kit $vfs $vfs "" $::tclsh
+    file delete -force $vfs
+    return $kit
+}
+
+proc run {kit cache args} {
+    exec -ignorestderr env XDG_CACHE_HOME=$cache {*}$args timeout 30 $kit 2>/dev/null
+}
+proc run_failing {kit cache} {
+    set code [catch {exec env XDG_CACHE_HOME=$cache timeout 30 $kit 2>@1} out opts]
+    list $code [lindex [dict get $opts -errorcode] 2] $out
+}
+proc folders {cache} {
+    lsort [lmap f [glob -nocomplain -directory [file join $cache talkie] *] {file tail $f}]
+}
+proc fresh_cache {{name cache}} {
+    set cache [file join $::work $name]
+    file delete -force $cache
+    file mkdir $cache
+    return $cache
+}
+proc expected {cache id} { list [file join $cache talkie kit-$id] 500 $id }
+
+set kit [make_kit aaa]
+set other [make_kit bbb]
+
+test first-start-unpacks "the first start unpacks and says so, and the script runs from the folder" -body {
+    set cache [fresh_cache]
+    set out [exec env XDG_CACHE_HOME=$cache timeout 30 $kit 2>@1]
+    list [string match "*unpacking*[file join $cache talkie kit-aaa]*" [lindex [split $out \n] 0]] \
+        [expr {[lindex [split $out \n] end] eq [expected $cache aaa]}] [folders $cache]
+} -result {1 1 kit-aaa}
+
+test home-cache-is-the-default "without XDG_CACHE_HOME the folder is in ~/.cache" -body {
+    set home [fresh_cache home]
+    expr {[exec -ignorestderr env -u XDG_CACHE_HOME HOME=$home timeout 30 $kit 2>/dev/null] \
+        eq [expected [file join $home .cache] aaa]}
+} -result 1
+
+test second-start-reuses "the second start leaves the folder alone and says nothing" -body {
+    set cache [fresh_cache]
+    run $kit $cache
+    set dir [file join $cache talkie kit-aaa]
+    file mtime $dir 1000000000
+    set out [exec env XDG_CACHE_HOME=$cache timeout 30 $kit 2>@1]
+    list [expr {$out eq [expected $cache aaa]}] [file mtime $dir]
+} -result {1 1000000000}
+
+test interrupted-unpack-recovers "a partial folder of a dead process is not used, and is removed" -body {
+    set cache [fresh_cache]
+    file mkdir [file join $cache talkie kit-aaa.999999999 kit-aaa src]
+    list [expr {[run $kit $cache] eq [expected $cache aaa]}] [folders $cache]
+} -result {1 kit-aaa}
+
+test unfinished-unpack-is-kept "a partial folder of a live process stays" -body {
+    set cache [fresh_cache]
+    file mkdir [file join $cache talkie kit-bbb.[pid]]
+    run $kit $cache
+    expr {[folders $cache] eq [list kit-aaa kit-bbb.[pid]]}
+} -result 1
+
+test two-starts-at-once "simultaneous first starts all run from one complete folder" -body {
+    set cache [fresh_cache]
+    set pipes [lmap i {1 2 3 4} {
+        open |[list env XDG_CACHE_HOME=$cache timeout 30 $kit 2>/dev/null]
+    }]
+    set outs [lsort -unique [lmap p $pipes { set out [read -nonewline $p]; close $p; set out }]]
+    list [expr {$outs eq [list [expected $cache aaa]]}] [folders $cache] \
+        [lsort [lmap f [glob -directory [file join $cache talkie kit-aaa] *] {file tail $f}]]
+} -result {1 kit-aaa {lib src}}
+
+test path-with-spaces-and-brackets "the kit and its cache may have any characters in their paths" -body {
+    set cache [fresh_cache "a \[b\] \$c \x7Bd"]
+    set moved [file join $cache "my \[talkie\] \x7B"]
+    file copy $kit $moved
+    set first [run $moved $cache]
+    list [expr {$first eq [expected $cache aaa]}] [expr {[run $moved $cache] eq $first}]
+} -result {1 1}
+
+test through-a-symlink "a relative link, started from another folder, finds the kit" -body {
+    set cache [fresh_cache]
+    file mkdir [file join $cache bin]
+    file link -symbolic [file join $cache bin talkie] ../../talkie-aaa
+    set here [pwd]
+    cd $cache
+    set out [run bin/talkie $cache]
+    lappend outs $out [run talkie $cache PATH=[file join $cache bin]:$::env(PATH)]
+    cd $here
+    lsort -unique [lmap o $outs {expr {$o eq [expected $cache aaa]}}]
+} -cleanup { unset outs } -result 1
+
+test cache-cleared "after the cache is cleared the kit unpacks again" -body {
+    set cache [fresh_cache]
+    run $kit $cache
+    file delete -force [file join $cache talkie]
+    expr {[run $kit $cache] eq [expected $cache aaa]}
+} -result 1
+
+test running-kit-is-kept "a kit in use stays, also when the cache is reached through a link" -body {
+    set cache [fresh_cache]
+    set link [file join $cache link]
+    file mkdir [file join $cache real]
+    file link -symbolic $link real
+    set held [open |[list env HOLD=1 XDG_CACHE_HOME=$link timeout 30 $other 2>/dev/null] r+]
+    gets $held
+    gets $held state
+    run $kit $link
+    set during [folders $link]
+    puts $held go
+    close $held
+    run $kit $link
+    list $state $during [folders $link]
+} -result {ready {kit-aaa kit-bbb} kit-aaa}
+
+test old-kit-is-removed "a kit no process uses is removed after a start of another" -body {
+    set cache [fresh_cache]
+    run $other $cache
+    set before [folders $cache]
+    run $kit $cache
+    list $before [folders $cache]
+} -result {kit-bbb kit-aaa}
+
+test only-kits-are-removed "files, links and other folders in the cache stay, and so does a link's target" -body {
+    set cache [fresh_cache]
+    file mkdir [file join $cache talkie ov] [file join $cache kit-outside] [file join $cache precious]
+    file link -symbolic [file join $cache talkie kit-link] [file join $cache precious]
+    writeFile [file join $cache talkie kit-file] x
+    run $kit $cache
+    list [folders $cache] [lmap d {kit-outside precious} {file isdirectory [file join $cache $d]}]
+} -result {{kit-aaa kit-file kit-link ov} {1 1}}
+
+test c-locale "text the locale cannot show does not stop the start" -body {
+    set cache [fresh_cache]
+    string match "*\n\\?" [run $kit $cache LC_ALL=C MARK=1]
+} -result 1
+
+test failed-start-removes-nothing "old kits stay when Talkie does not start" -body {
+    set cache [fresh_cache]
+    run $other $cache
+    run $kit $cache
+    file mkdir [file join $cache talkie kit-bbb]
+    writeFile [file join $cache talkie kit-aaa src talkie.tcl] {error broken}
+    list [lindex [run_failing $kit $cache] 1] [folders $cache]
+} -result {1 {kit-aaa kit-bbb}}
+
+test unwritable-cache "a cache that cannot be written is named, exit 1" -constraints notRoot -body {
+    set cache [fresh_cache]
+    file attributes $cache -permissions 0555
+    lassign [run_failing $kit $cache] failed code out
+    list $failed $code [string match "*Talkie cannot unpack to [file join $cache talkie]: *permission denied*" $out]
+} -cleanup { file attributes $cache -permissions 0755 } -result {1 1 1}
+
+test full-disk "a full disk is named, exit 1, and no partial folder stays" -constraints noexecMount -body {
+    set cache [fresh_cache]
+    catch {exec unshare -rm sh -c {
+        mount -t tmpfs -o size=400k tmpfs "$1" && XDG_CACHE_HOME=$1 timeout 30 "$2"
+        echo "code $?"; ls "$1/talkie"
+    } sh $cache $kit 2>@1} out
+    regexp "Talkie cannot unpack to [file join $cache talkie]: .*no space left on device.*\ncode 1$" $out
+} -result 1
+
+test noexec-cache "a cache mounted noexec is named, exit 1" -constraints noexecMount -body {
+    set cache [fresh_cache]
+    catch {exec unshare -rm sh -c {
+        mount -t tmpfs -o noexec tmpfs "$1" && XDG_CACHE_HOME=$1 timeout 30 "$2"; echo "code $?"
+    } sh $cache $kit 2>@1} out
+    regexp "Talkie cannot run from [file join $cache talkie]: .*noexec.*\ncode 1$" $out
+} -result 1
+
+file delete -force $work
+set failed $::tcltest::numTests(Failed)
+cleanupTests
+exit [expr {$failed > 0}]

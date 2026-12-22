@@ -3,9 +3,9 @@
 package require critcl 3.1
 
 # Ensure PortAudio headers & library available at compile time
-critcl::cheaders /usr/include/portaudio.h
-critcl::clibraries -lportaudio
-critcl::clibraries -L/home/john/pkg/install/lib -ltclstub
+critcl::cheaders [dict getdef [array get ::env] TALKIE_PORTAUDIO /usr]/include/portaudio.h
+critcl::clibraries {*}[dict getdef [array get ::env] TALKIE_PORTAUDIO_LIBS -lportaudio]
+critcl::clibraries -L[dict getdef [array get ::env] TALKIE_TCL_LIB /home/john/pkg/install/lib] -ltclstub
 
 # Namespace
 namespace eval pa {}

@@ -11,7 +11,7 @@ critcl::cflags -x c++ -std=c++17 \
     -I[file join [file dirname [file dirname [file normalize [info script]]]] common] \
     -I/home/john/pkg/openvino.genai-2026.4/src/cpp/include \
     -I[file join $ov_venv openvino include]
-critcl::clibraries -L/home/john/pkg/install/lib -ltclstub -lstdc++
+critcl::clibraries -L[dict getdef [array get ::env] TALKIE_TCL_LIB /home/john/pkg/install/lib] -ltclstub -lstdc++
 critcl::clibraries -L$ov_genai_libs -l:libopenvino_genai.so.2641
 critcl::clibraries -L$ov_libs -l:libopenvino.so.2641 -l:libopenvino_c.so.2641
 # DT_RPATH, not DT_RUNPATH: the OpenVINO libraries load each other through it.

@@ -771,7 +771,7 @@ proc init_worker {app engine model config script} {
     exec [info nameofexecutable] << [string map [list @MOCKS@ [list [file join $::here mocks thread]] \
         @APP@ [list $app] @ENGINE@ $engine @MODEL@ [list $model] @CONFIG@ [list [dict merge [list silero_model [file join $::src_dir .. models vad silero_vad_16k.xml]] $config]] \
         @SCRIPT@ $script] {
-        lappend auto_path @MOCKS@
+        lappend auto_path @MOCKS@ $env(HOME)/.local/lib/tcllib2.0
         package require Thread
         source [file join @APP@ engine.tcl]
         eval $::engine::processing_worker_script

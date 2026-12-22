@@ -31,6 +31,14 @@ namespace eval ::worker {
             thread::wait
         }]
 
+        # A new thread looks in Tcl's default folders, not where the main thread looks
+        thread::send $tid [list set ::auto_path $::auto_path]
+        thread::send $tid [list apply {paths {
+            ::tcl::tm::path remove {*}[::tcl::tm::path list]
+            ::tcl::tm::path add {*}$paths
+        }} [lreverse [::tcl::tm::path list]]]
+        thread::send $tid {foreach channel {stdout stderr} { fconfigure $channel -profile replace }}
+
         # Send the namespace script to the worker
         thread::send $tid $namespace_script
 

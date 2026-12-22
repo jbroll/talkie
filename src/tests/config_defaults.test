@@ -40,6 +40,21 @@ test default-phrases "phrases default to an empty list" -body {
     list [info exists ::config(phrases)] $::config(phrases)
 } -result {1 {}}
 
+test new-user-state "the state watcher starts for a user who has no state file" -body {
+    package require jbr::filewatch
+    set scratch [file tempdir]
+    set home $::env(HOME)
+    set ::env(HOME) $scratch
+    try {
+        state_file_watcher
+        list [state_load] [file exists [file join $scratch .talkie]]
+    } finally {
+        set ::env(HOME) $home
+        foreach id [after info] { after cancel $id }
+        file delete [file join $scratch .talkie] $scratch
+    }
+} -result {0 1}
+
 test saved-engine-wins "existing user config keeps its saved engine/model" -setup {
     array unset ::config
     config_load

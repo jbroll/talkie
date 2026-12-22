@@ -54,6 +54,16 @@ test silero-failure-shown "a Silero device that cannot load is shown and stops l
     }
 } -match glob -result "*RESULT true 0 Idle 1\n*RESULT 0 Idle 2 0"
 
+test worker-package-paths "a worker finds packages where the main thread does" -constraints tk -body {
+    run_app {} {
+        ::tcl::tm::path remove [lindex [::tcl::tm::path list] end]
+        lappend auto_path /only/main
+        ::worker::create probe {}
+        puts "RESULT [expr {[::worker::send probe {set auto_path}] eq $auto_path}] [expr {
+            [::worker::send probe {::tcl::tm::path list}] eq [::tcl::tm::path list]}]"
+    }
+} -match glob -result "*RESULT 1 1"
+
 # The audio worker is replaced, so no microphone is opened.
 set fake_audio {
     set ::engine::audio_worker_script {
