@@ -100,6 +100,34 @@ git clone --depth 1 --branch 2026.4.1.0 https://github.com/openvinotoolkit/openv
 make -C src/ov
 ```
 
+## whisper-cpp (whisper.cpp, in-process)
+
+Select `whisper-cpp` in Settings → Speech Engine, and `GPU` as its Device to use
+an NVIDIA, AMD or Intel GPU through Vulkan. Models are single `.bin` files; the
+binding tells Parakeet from Whisper by the file header.
+
+```bash
+mkdir -p models/whisper-cpp
+curl -fL --output-dir models/whisper-cpp -O \
+  https://huggingface.co/ggml-org/parakeet-GGUF/resolve/main/ggml-parakeet-tdt-0.6b-v3-q8_0.bin
+curl -fL --output-dir models/whisper-cpp -O \
+  https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin
+```
+
+Measured 2026-12-22 on an RTX 4070 with 80 LibriSpeech test-clean clips, clean
+and with fan-like noise added at 5 dB. The time is the median for clips of 4 to
+10 s. The last column counts 12 clips without speech.
+
+| Model | Download | Word errors, clean / noisy | Time | Text from no speech |
+|---|---|---|---|---|
+| `ggml-parakeet-tdt-0.6b-v3-q8_0` (default) | 669 MB | 2.1% / 2.8% | 33 ms | 0 |
+| `ggml-large-v3-turbo-q5_0` | 574 MB | 2.4% / 3.6% | 111 ms | 12 |
+| `ggml-base.en` | 148 MB | 5.4% / 9.2% | 49 ms | 12 |
+
+The counts include sound labels, which Talkie drops. Parakeet took 0.2 to 1.3 s
+for clips of 2 to 25 s on Intel Arc (Meteor Lake) and on the Radeon built into a
+Ryzen 7 7700, and 0.3 to 2.9 s on those machines' CPUs.
+
 ## Silero VAD
 
 Talkie loads `models/vad/silero_vad_16k.xml`, the 16 kHz network of Silero VAD

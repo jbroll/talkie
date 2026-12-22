@@ -1,0 +1,53 @@
+#!/usr/bin/env tclsh
+# config_whispercpp.test - whisper-cpp settings: defaults, model list, device option
+
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+lappend auto_path [file join $::env(HOME) .local lib tcllib2.0]
+::tcl::tm::path add [file join $::env(HOME) lib tcl8 site-tcl]
+package require jbr::unix
+package require json
+
+set ::env(XDG_CONFIG_HOME) [makeDirectory whispercpp-config]
+lappend auto_path [file join $here mocks thread]
+package require Thread
+source [file join $here .. engine.tcl]
+source [file join $here .. config.tcl]
+testConstraint tk [expr {![catch {package require Tk}]}]
+if {[testConstraint tk]} { source [file join $here .. ui-layout.tcl] }
+
+test whispercpp-defaults "Parakeet on the CPU is the default" -body {
+    array unset ::config
+    config_load
+    list $::config(whispercpp_modelfile) $::config(whispercpp_device)
+} -result {ggml-parakeet-tdt-0.6b-v3-q8_0.bin CPU}
+
+test whispercpp-models "the model list holds .bin files, and other engines still list directories" -setup {
+    set app [makeDirectory app]
+    foreach f {whisper-cpp/b.bin whisper-cpp/a.bin whisper-cpp/notes.txt vosk/model/x.bin vosk/stray.bin} {
+        file mkdir [file dirname [file join $app models $f]]
+        close [open [file join $app models $f] w]
+    }
+    set ::script_dir [file join $app src]
+    set ::config(speech_engine) whisper-cpp
+} -body {
+    config_refresh_models
+    list $::whispercpp_model_files $::vosk_model_files
+} -cleanup {
+    removeDirectory app
+} -result {{a.bin b.bin} model}
+
+test whispercpp-ui "the dialog shows Threads, Model and Device" -constraints tk -body {
+    set ::config(speech_engine) whisper-cpp
+    set spec [build_config_spec]
+    list [lmap key {num_threads modelfile device} {expr {[string first whispercpp_$key $spec] >= 0}}] $::whispercpp_devices
+} -result {{1 1 1} {CPU GPU}}
+
+test whispercpp-traces "changing the model or device restarts the engine" -body {
+    config_trace
+    lmap key {modelfile device} {llength [lsearch -all [trace info variable ::config(whispercpp_$key)] *config_model_change*]}
+} -result {1 1}
+
+cleanupTests

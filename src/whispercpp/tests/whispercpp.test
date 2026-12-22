@@ -1,0 +1,100 @@
+# whispercpp.test - tcltest suite for the whisper.cpp critcl binding.
+# Run: tclsh whispercpp.test
+# Requires the built package and the models named below. GPU tests need a Vulkan driver.
+
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+set root [file normalize [file join $here .. .. ..]]
+lappend auto_path [file join $here .. lib]
+package require whispercpp
+
+set parakeet [file join $root models whisper-cpp ggml-parakeet-tdt-0.6b-v3-q8_0.bin]
+set whisper [file join $root models whisper-cpp ggml-base.en.bin]
+testConstraint parakeet [file exists $parakeet]
+testConstraint whisper [file exists $whisper]
+testConstraint gpu [expr {[file exists $parakeet] && ![catch {whispercpp::create -path $parakeet -device GPU} h]}]
+if {[testConstraint gpu]} { $h close }
+
+set fp [open [file join $root test_audio voice-sample.wav] rb]
+seek $fp 44
+set clip [read $fp [expr {7 * 44100 * 2}]]
+close $fp
+
+proc transcribe {pcm args} {
+    set rec [whispercpp::create -rate 44100.0 {*}$args]
+    try {
+        for {set i 0} {$i < [string length $pcm]} {incr i 2204} { $rec process [string range $pcm $i $i+2203] }
+        $rec final-result
+    } finally { $rec close }
+}
+
+foreach {name args expected} {
+    path      {}                               {missing -path}
+    rate      {-path x -rate 0}                {invalid -rate}
+    threads   {-path x -threads 0}             {invalid -threads}
+    device    {-path x -device NPU}            {unknown device "NPU": must be CPU or GPU}
+    option    {-path x -colour red}            {unknown option -colour}
+    missing   {-path /nonexistent}             {cannot load /nonexistent on CPU: not a whisper.cpp model file}
+} {
+    test create-$name "create rejects a bad $name" -body {
+        whispercpp::create {*}$args
+    } -returnCodes error -result $expected
+}
+
+test create-truncated {a truncated model is an error} -constraints parakeet -setup {
+    set in [open $parakeet rb]; set path [makeFile {} cut.bin]; set out [open $path wb]
+    puts -nonewline $out [read $in 5000000]; close $in; close $out
+} -body {
+    whispercpp::create -path $path
+} -cleanup {
+    removeFile cut.bin
+} -returnCodes error -match glob -result {cannot load * on CPU: *}
+
+test create-language {an unknown language is an error} -constraints whisper -body {
+    whispercpp::create -path $whisper -language klingon
+} -returnCodes error -match glob -result {*unknown language klingon}
+
+test gpu-absent {without a GPU, GPU is an error and never the CPU} -constraints parakeet -body {
+    exec env VK_ICD_FILENAMES=/nonexistent VK_DRIVER_FILES=/nonexistent [interpreter] << [string map [list @LIB@ [file join $here .. lib] @M@ $parakeet] {
+        lappend auto_path {@LIB@}
+        package require whispercpp
+        catch {whispercpp::create -path {@M@} -device GPU} err
+        puts $err
+    }] 2>@1
+} -match glob -result {*on GPU: no GPU with a Vulkan driver found}
+
+foreach {model text} {parakeet {*sample voice recording*} whisper {*sample voice recording*}} {
+    test $model-cpu "$model transcribes on the CPU" -constraints $model -body {
+        transcribe $clip -path [set $model]
+    } -match glob -result "text $text confidence 100"
+    test $model-gpu "$model transcribes on the GPU" -constraints [list $model gpu] -body {
+        transcribe $clip -path [set $model] -device GPU
+    } -match glob -result "text $text confidence 100"
+}
+
+# Whisper base.en writes "you" for silence, which cannot be told from a spoken one.
+test silence {Parakeet gives no text for silence} -constraints parakeet -body {
+    transcribe [string repeat \0 [expr {2 * 44100 * 2}]] -path $parakeet
+} -result {text {} confidence 100}
+
+test lifecycle {short audio, reset, empty finals and close} -constraints parakeet -body {
+    set rec [whispercpp::create -path $parakeet -rate 44100]
+    set out [list [$rec final-result] [$rec process x] [$rec process [string range $clip 0 199]] [$rec final-result]]
+    $rec process $clip
+    lappend out [$rec reset] [$rec final-result] [$rec close] [info commands $rec]
+} -result {{text {} confidence 100} {partial {} endpoint 0} {partial {} endpoint 0} {text {} confidence 100} ok {text {} confidence 100} ok {}}
+
+foreach {name in out} {
+    blank    {[BLANK_AUDIO]}              {}
+    sounds   { (wind blowing) *gunshot* } {}
+    period   { .}                         {}
+    mixed    { [Music] Hello there.}      {Hello there.}
+    unclosed { five * two}                {five * two}
+    accents  { él}                        {él}
+} {
+    test strip-$name "sound labels: $name" -body { whispercpp::strip_labels $in } -result $out
+}
+
+cleanupTests

@@ -50,6 +50,17 @@ proc ::stt::create {engine_name model_path rate {cfg {}}} {
             }
             return [ov::create_whisper -path $model_path {*}$opts]
         }
+        whisper-cpp {
+            package require whispercpp
+            set opts [list -rate $rate]
+            foreach {key flag} {
+                whispercpp_device      -device
+                whispercpp_num_threads -threads
+            } {
+                if {[dict exists $cfg $key]} { lappend opts $flag [dict get $cfg $key] }
+            }
+            return [whispercpp::create -path $model_path {*}$opts]
+        }
         default { error "::stt::create: unknown engine $engine_name" }
     }
 }

@@ -36,7 +36,7 @@ set buffer_overflows 0
 set vad_prob -1.0
 
 # Available speech engines (derived from registry when loaded; default for early UI)
-set ::speech_engines {vosk sherpa-onnx whisper-ov}
+set ::speech_engines {vosk sherpa-onnx whisper-ov whisper-cpp}
 if {[info commands ::engine::list_engines] ne ""} {
     set ::speech_engines [::engine::list_engines]
 }
@@ -47,6 +47,9 @@ set ::vad_devices {CPU NPU}
 
 # Available whisper-ov devices
 set ::whisperov_devices {CPU NPU GPU}
+
+# Available whisper-cpp devices; GPU is any graphics card with a Vulkan driver
+set ::whispercpp_devices {CPU GPU}
 
 # The global configuration array with the defaults
 #
@@ -65,6 +68,9 @@ array set ::config {
     whisperov_modelfile       whisper-base.en-int8-ov
     whisperov_device          CPU
     whisperov_lib             {}
+    whispercpp_modelfile      ggml-parakeet-tdt-0.6b-v3-q8_0.bin
+    whispercpp_device         CPU
+    whispercpp_num_threads    4
     vad_engine                threshold
     vad_device                CPU
     vad_threshold             0.5
@@ -164,6 +170,10 @@ proc build_config_spec {} {
     } elseif {$::config(speech_engine) eq "whisper-ov"} {
         lappend config_spec @ "Model" x ? config(whisperov_modelfile) -listvariable whisperov_model_files &
         lappend config_spec @ "Device" x ? config(whisperov_device) -listvariable whisperov_devices &
+    } elseif {$::config(speech_engine) eq "whisper-cpp"} {
+        lappend config_spec @ "Threads" @ :config(whispercpp_num_threads) -width 10 <--> config(whispercpp_num_threads) -from 1 -to 16 &
+        lappend config_spec @ "Model" x ? config(whispercpp_modelfile) -listvariable whispercpp_model_files &
+        lappend config_spec @ "Device" x ? config(whispercpp_device) -listvariable whispercpp_devices &
     } else {
         # Generic fallback for future registry engines: Model dropdown only.
         if {[info commands ::engine::model_config_key] ne ""} {

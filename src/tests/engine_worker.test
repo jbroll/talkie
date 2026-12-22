@@ -751,6 +751,9 @@ testConstraint whisperReady [expr {[file isdirectory $whisper_model]
     && [file isdirectory [file join $src_dir ov lib]]}]
 testConstraint sherpaReady [expr {[file isdirectory $ctc_model]
     && [file isdirectory [file join $src_dir sherpa lib]]}]
+set whisper_cpp_model [file normalize [file join $here ../../models/whisper-cpp/ggml-parakeet-tdt-0.6b-v3-q8_0.bin]]
+testConstraint whisperCppReady [expr {[file exists $whisper_cpp_model]
+    && [file isdirectory [file join $src_dir whispercpp lib]]}]
 testConstraint sileroReady [file exists [file join $src_dir ../models/vad/silero_vad_16k.xml]]
 
 # A copy of src/ that lacks the named packages.
@@ -780,6 +783,14 @@ proc init_worker {app engine model config script} {
 test whisper-without-other-engines "whisper-ov initializes with vosk and sherpa absent" -constraints whisperReady -body {
     init_worker [app_without {vosk sherpa}] whisper-ov $whisper_model {} {
         puts [list $status [lsearch -all -inline -regexp [package names] {^(vosk|sherpa)$}]]
+    }
+} -cleanup {
+    removeDirectory app-without
+} -result {ok {}}
+
+test whisper-cpp-starts "whisper-cpp initializes with every other engine absent" -constraints whisperCppReady -body {
+    init_worker [app_without {vosk sherpa ov}] whisper-cpp $whisper_cpp_model {whispercpp_device CPU whispercpp_num_threads 4} {
+        puts [list $status [dict get [stt::final $::processing::worker::stt_handle] text]]
     }
 } -cleanup {
     removeDirectory app-without

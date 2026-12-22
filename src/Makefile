@@ -11,6 +11,7 @@ build:
 	$(MAKE) -C uinput
 	$(MAKE) -C ov
 	$(MAKE) -C sherpa
+	$(MAKE) -C whispercpp
 
 clean:
 	$(MAKE) -C pa clean
@@ -19,6 +20,7 @@ clean:
 	$(MAKE) -C uinput clean
 	$(MAKE) -C ov clean
 	$(MAKE) -C sherpa clean
+	$(MAKE) -C whispercpp clean
 
 run: build
 	./talkie.tcl

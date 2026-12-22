@@ -57,6 +57,9 @@ proc config_load {} {
         whisperov_modelfile        whisper-base.en-int8-ov
         whisperov_device           CPU
         whisperov_lib              {}
+        whispercpp_modelfile       ggml-parakeet-tdt-0.6b-v3-q8_0.bin
+        whispercpp_device          CPU
+        whispercpp_num_threads     4
         spike_suppression_seconds  0.3
         lookback_seconds           0.5
         audio_threshold            25.0
@@ -113,12 +116,15 @@ proc config_refresh_models {} {
                 vosk { set mdir vosk; set cfg vosk_modelfile }
                 sherpa-onnx { set mdir sherpa-onnx; set cfg sherpa_modelfile }
                 whisper-ov { set mdir whisper-ov; set cfg whisperov_modelfile }
+                whisper-cpp { set mdir whisper-cpp; set cfg whispercpp_modelfile }
             }
         }
         if {$mdir eq "" || $cfg eq ""} continue
         set var [string map {modelfile model_files} $cfg]
         set dir [file join $models_root $mdir]
-        set names [lmap item [glob -nocomplain -directory $dir -type d *] {file tail $item}]
+        # whisper.cpp models are single files; every other engine's is a directory.
+        set match [expr {$mdir eq "whisper-cpp" ? {-type f *.bin} : {-type d *}}]
+        set names [lmap item [glob -nocomplain -directory $dir {*}$match] {file tail $item}]
         if {$mdir eq "whisper-ov"} {
             set names [sort_by_dir_size $dir $names]
             set ::whisperov_model_labels [lmap n $names {
@@ -170,6 +176,7 @@ proc config_trace {} {
         }
     }
     trace add variable ::config(whisperov_device) write config_model_change
+    trace add variable ::config(whispercpp_device) write config_model_change
     trace add variable ::config(typing_delay_ms) write config_typing_delay_change
     trace add variable ::config(input_device) write config_input_device_change
     trace add variable ::config(confidence_threshold) write config_output_change

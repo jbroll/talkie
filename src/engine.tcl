@@ -36,6 +36,13 @@ namespace eval ::engine {
         whisper-ov,model_config   "whisperov_modelfile"
         whisper-ov,endpointing    "external"
         whisper-ov,emits_partials "no"
+
+        whisper-cpp,command        ""
+        whisper-cpp,type           "critcl"
+        whisper-cpp,model_dir      "whisper-cpp"
+        whisper-cpp,model_config   "whispercpp_modelfile"
+        whisper-cpp,endpointing    "external"
+        whisper-cpp,emits_partials "no"
     }
 
     # Check if engine is registered
@@ -209,6 +216,7 @@ namespace eval ::engine {
                 lappend ::auto_path [file join $script_dir sherpa lib sherpa]
                 lappend ::auto_path [file join $script_dir audio lib audio]
                 lappend ::auto_path [file join $script_dir ov lib ov]
+                lappend ::auto_path [file join $script_dir whispercpp lib whispercpp]
 
                 package require json
                 package require audio

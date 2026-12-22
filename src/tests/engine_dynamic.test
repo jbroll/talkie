@@ -12,7 +12,7 @@ source [file join $here .. engine.tcl]
 
 test list-engines-from-registry "list_engines returns sorted registry keys" -body {
     lsort [::engine::list_engines]
-} -result {sherpa-onnx vosk whisper-ov}
+} -result {sherpa-onnx vosk whisper-cpp whisper-ov}
 
 test generic-model-key "model_config_key maps engine to config key" -body {
     list [::engine::model_config_key vosk] [::engine::model_config_key sherpa-onnx] [::engine::model_config_key whisper-ov] [::engine::model_config_key bogus]
