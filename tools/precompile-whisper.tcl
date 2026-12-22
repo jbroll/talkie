@@ -25,7 +25,8 @@ file mkdir $cache
 
 set pattern [expr {$argc > 0 ? [lindex $argv 0] : "*"}]
 set device [expr {$argc > 1 ? [lindex $argv 1] : "NPU"}]
-set model_root [file normalize [file join $here .. models whisper-ov]]
+source [file join $here .. src models.tcl]
+set model_root [file join [::models::root] whisper-ov]
 
 puts "device:  $device"
 puts "cache:   $cache ([mb [dirsize $cache]] MB to start)"
