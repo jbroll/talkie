@@ -6,26 +6,19 @@ proc ov::detect_whisper_dir {dir} {
 }
 
 # Create a Whisper recognizer handle for an OpenVINO IR model directory.
+# Takes the options of ov::create_whisper_recognizer, which checks them.
 proc ov::create_whisper {args} {
-    array set o {-path "" -rate 16000 -device CPU -language en -task transcribe -cache_dir ""}
-    array set o $args
+    # An option without its value: anything appended would become the value.
+    if {[llength $args] % 2} { tailcall ov::create_whisper_recognizer {*}$args }
+    set o [dict merge {-path "" -language en} $args]
+    set language [dict get $o -language]
     # English-only models have no language/task tokens: omit them (empty =
     # no kwarg). Applies to OpenAI .en and distil .en model dirs.
-    if {$o(-language) eq "en" && [string match "*.en-*" [file tail $o(-path)]]} {
-        set o(-language) {}
-        set o(-task) {}
+    if {$language eq "en" && [string match "*.en-*" [file tail [dict get $o -path]]]} {
+        lappend args -language {} -task {}
+    } elseif {$language ne "" && ![string match "<|*|>" $language]} {
+        # Generation wants the token form (<|en|>); accept the plain code too.
+        lappend args -language "<|$language|>"
     }
-    # Generation wants the token form (<|en|>); accept the plain code too.
-    if {$o(-language) ne "" && ![string match "<|*|>" $o(-language)]} { set o(-language) "<|$o(-language)|>" }
-    if {![ov::detect_whisper_dir $o(-path)]} {
-        error "ov: not a whisper-ov model dir: $o(-path)"
-    }
-    foreach f {openvino_encoder_model.xml openvino_decoder_model.xml} {
-        if {![file exists [file join $o(-path) $f]]} {
-            error "ov: missing $f in $o(-path)"
-        }
-    }
-    return [ov::create_whisper_recognizer -path $o(-path) -rate $o(-rate) \
-        -device $o(-device) -language $o(-language) -task $o(-task) \
-        {*}[expr {$o(-cache_dir) ne "" ? [list -cache_dir $o(-cache_dir)] : {}}]]
+    ov::create_whisper_recognizer {*}$args
 }

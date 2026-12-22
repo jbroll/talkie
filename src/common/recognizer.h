@@ -3,8 +3,10 @@
 #define TALKIE_RECOGNIZER_H
 
 #include <tcl.h>
+#include <limits.h>
 #include <math.h>
 #include <string.h>
+#include <atomic>
 #include <exception>
 #include <string>
 #include <vector>
@@ -74,7 +76,12 @@ static int parse_options(Tcl_Interp *interp, int objc, Tcl_Obj *const objv[], in
             continue;
         }
         double value;
-        if (Tcl_GetDoubleFromObj(interp, objv[i + 1], &value) != TCL_OK) return TCL_ERROR;
+        if (Tcl_GetDoubleFromObj(NULL, objv[i + 1], &value) != TCL_OK
+            || (opt->type == OPT_INT && !(value > INT_MIN - 1.0 && value < INT_MAX + 1.0))) {
+            Tcl_AppendResult(interp, "invalid value \"", Tcl_GetString(objv[i + 1]),
+                             "\" for ", name, NULL);
+            return TCL_ERROR;
+        }
         if (opt->type == OPT_INT) *(int *)opt->dest = (int)value;
         else *(double *)opt->dest = value;
     }
@@ -156,8 +163,8 @@ static void recognizer_delete(ClientData cd) { delete (Recognizer *)cd; }
 
 // Creates command "<prefix><n>" owning rec and leaves its name in the result.
 static int recognizer_command(Tcl_Interp *interp, const char *prefix, Recognizer *rec) {
-    static int counter = 0;
-    Tcl_Obj *name = Tcl_ObjPrintf("%s%d", prefix, ++counter);
+    static std::atomic<int> counter{0};  // worker threads create handles too
+    Tcl_Obj *name = Tcl_ObjPrintf("%s%d", prefix, (int)++counter);
     Tcl_CreateObjCommand(interp, Tcl_GetString(name), recognizer_cmd, rec, recognizer_delete);
     Tcl_SetObjResult(interp, name);
     return TCL_OK;

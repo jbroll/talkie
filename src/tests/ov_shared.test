@@ -74,17 +74,34 @@ test unknown-subcommand "an unknown subcommand is named" -constraints whisperRea
     with_whisper {$h bogus}
 } -returnCodes error -match glob -result *bogus*
 
-test option-without-value "an option without a value is named" -body {
-    ov::create_whisper_recognizer -path
-} -returnCodes error -result {missing value for -path}
+foreach create {create_whisper create_whisper_recognizer} {
+    foreach {label options expected} {
+        no-path              {}                              {missing -path}
+        option-without-value {-path}                         {missing value for -path}
+        unknown-option       {-path /nonexistent -nope 1}    {unknown option -nope}
+        rate-not-a-number    {-path /nonexistent -rate x}    {invalid value "x" for -rate}
+        rate-out-of-range    {-path /nonexistent -rate 1e12} {invalid value "1e12" for -rate}
+        rate-nan             {-path /nonexistent -rate NaN}  {invalid value "NaN" for -rate}
+        rate-zero            {-path /nonexistent -rate 0}    {invalid -rate}
+        missing-model        {-path /nonexistent}            {missing openvino_encoder_model.xml in /nonexistent}
+    } {
+        test $create-$label "the error names the option or path" -body {
+            ov::$create {*}$options
+        } -returnCodes error -result $expected
+    }
+}
 
-test unknown-option "an unknown option is named" -body {
-    ov::create_whisper_recognizer -nope 1
-} -returnCodes error -result {unknown option -nope}
+test load-failure-names-path "a pipeline exception becomes an error naming the model" -constraints whisperReady -body {
+    ov::create_whisper -path $model_dir -device BOGUS
+} -returnCodes error -match glob -result "failed to load whisper model $model_dir: *BOGUS*"
 
-test load-failure-names-path "a pipeline exception becomes an error naming the model" -body {
-    ov::create_whisper_recognizer -path /nonexistent/whisper
-} -returnCodes error -match glob -result "failed to load whisper model /nonexistent/whisper: ?*"
+test whisper-fractional-rate "a rate such as 44100.0 is accepted" -constraints whisperReady -body {
+    set h [ov::create_whisper -path $model_dir -rate 44100.0]
+    $h process $pcm
+    string match {*sample voice recording*} [dict get [$h final-result] text]
+} -cleanup {
+    $h close
+} -result 1
 
 test decode-error-keeps-handle "a failed decode drops its audio and keeps the handle" -constraints whisperReady -body {
     set h [ov::create_whisper_recognizer -path $model_dir -rate 44100 -language "<|en|>"]

@@ -32,6 +32,7 @@ critcl::ccode {
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <filesystem>
 #include "recognizer.h"
 
 /* Global OpenVINO core - shared across all models */
@@ -569,7 +570,7 @@ static int InferObjCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *con
 }
 
 /* Tcl command: ov::load_model -path <path> ?-device <device>? */
-static int OvLoadModelCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[]) {
+static int OvLoadModelCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[]) try {
     (void)cd;
 
     std::string path, device = "CPU";
@@ -646,6 +647,8 @@ static int OvLoadModelCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *
     /* Return command name */
     Tcl_SetObjResult(interp, nameObj);
     return TCL_OK;
+} catch (...) {
+    return exception_error(interp);
 }
 
 /* Tcl command: ov::version */
@@ -723,7 +726,7 @@ private:
 /* Tcl command: ov::create_whisper_recognizer -path <dir> ?-rate -device -language -task -cache_dir?
  * NPU needs linux-npu-driver >= 1.39.1 with the compiler .so files next to
  * libze_intel_npu.so (see docs/npu-matrix-2026-11-28.md). */
-static int OvCreateWhisperCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[]) {
+static int OvCreateWhisperCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[]) try {
     (void)cd;
     std::string path, device = "CPU", language = "en", task = "transcribe", cache_dir;
     int rate = 16000;
@@ -736,6 +739,12 @@ static int OvCreateWhisperCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_O
     if (path.empty()) { Tcl_AppendResult(interp, "missing -path", NULL); return TCL_ERROR; }
     if (rate <= 0) { Tcl_AppendResult(interp, "invalid -rate", NULL); return TCL_ERROR; }
     if (device.empty()) device = "CPU";
+    for (const char *file : {"openvino_encoder_model.xml", "openvino_decoder_model.xml"}) {
+        if (!std::filesystem::exists(std::filesystem::path(path) / file)) {
+            Tcl_AppendResult(interp, "missing ", file, " in ", path.c_str(), NULL);
+            return TCL_ERROR;
+        }
+    }
 
     try {
         ov::AnyMap properties, generation;
@@ -749,6 +758,8 @@ static int OvCreateWhisperCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_O
         Tcl_AppendResult(interp, "failed to load whisper model ", path.c_str(), ": ", NULL);
         return exception_error(interp);
     }
+} catch (...) {
+    return exception_error(interp);
 }
 
 } ;# end of ccode
