@@ -31,12 +31,13 @@ test whispercpp-models "the model list holds .bin files, and other engines still
         file mkdir [file dirname [file join $app models $f]]
         close [open [file join $app models $f] w]
     }
-    set ::script_dir [file join $app src]
+    set ::env(TALKIE_MODELS) [file join $app models]
     set ::config(speech_engine) whisper-cpp
 } -body {
     config_refresh_models
     list $::whispercpp_model_files $::vosk_model_files
 } -cleanup {
+    unset ::env(TALKIE_MODELS)
     removeDirectory app
 } -result {{a.bin b.bin} model}
 

@@ -1,4 +1,5 @@
 source [file join [file dirname [file normalize [info script]]] config_json.tcl]
+source [file join [file dirname [file normalize [info script]]] models.tcl]
 
 proc config_init {} {
     set ::transcribing [state_load]
@@ -98,7 +99,7 @@ proc sort_by_dir_size {dir names} {
 proc config_refresh_models {} {
     # Refresh model lists for every registered engine (dynamic: new
     # registry entries and new models/<dir>/<model> dirs appear automatically).
-    set models_root [file join [file dirname $::script_dir] models]
+    set root [::models::root]
     if {[info commands ::engine::list_engines] ne ""} {
         set ::speech_engines [::engine::list_engines]
     }
@@ -118,7 +119,7 @@ proc config_refresh_models {} {
         }
         if {$mdir eq "" || $cfg eq ""} continue
         set var [string map {modelfile model_files} $cfg]
-        set dir [file join $models_root $mdir]
+        set dir [file join $root $mdir]
         # whisper.cpp models are single files; every other engine's is a directory.
         set match [expr {$mdir eq "whisper-cpp" ? {-type f *.bin} : {-type d *}}]
         set names [lmap item [glob -nocomplain -directory $dir {*}$match] {file tail $item}]

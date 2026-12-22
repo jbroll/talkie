@@ -113,7 +113,7 @@ proc get_model_path {modelfile} {
         return ""
     }
 
-    return [file join [file dirname $::script_dir] models $model_dir $modelfile]
+    return [::models::path $model_dir $modelfile]
 }
 
 

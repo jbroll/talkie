@@ -47,6 +47,7 @@ src/
 ├── finalization.tcl    # engine::should_finalize (self-endpoint vs partial-stability)
 ├── input_device.tcl    # Finds the configured microphone among PortAudio devices
 ├── audio.tcl           # Result display, transcription state, device enumeration
+├── models.tcl          # Where models are on disk
 ├── worker.tcl          # Reusable worker thread abstraction
 ├── output.tcl          # Post-processing (filters, textproc) + uinput typing
 ├── textproc.tcl        # Macro-based text preprocessing and voice commands
@@ -175,7 +176,7 @@ An Intel NPU is optional. The energy threshold needs no model; Silero VAD needs 
 - TkX (critcl, from `jbr.tcl`), optional. The guide pane uses it to find and raise the target window.
 
 ### Speech Engine Models
-Place under the `models/` directory:
+Place under the `models/` directory, or set `TALKIE_MODELS` to another folder laid out the same way. The Silero VAD model is always read from `models/vad/` in the installation.
 - **Vosk**: `models/vosk/vosk-model-en-us-0.22-lgraph`
 - **sherpa-onnx**: `models/sherpa-onnx/<any supported model>` — all sherpa models (streaming, Parakeet, Moonshine, Whisper, SenseVoice, Canary) live here and appear together in the Model dropdown; the engine auto-detects the kind. See [MODELS.md](MODELS.md).
 - **whisper-cpp**: `models/whisper-cpp/<model>.bin`

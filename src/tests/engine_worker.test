@@ -769,7 +769,8 @@ proc app_without {absent} {
 # engine package is already loaded or findable.
 proc init_worker {app engine model config script} {
     exec [info nameofexecutable] << [string map [list @MOCKS@ [list [file join $::here mocks thread]] \
-        @APP@ [list $app] @ENGINE@ $engine @MODEL@ [list $model] @CONFIG@ [list $config] @SCRIPT@ $script] {
+        @APP@ [list $app] @ENGINE@ $engine @MODEL@ [list $model] @CONFIG@ [list [dict merge [list silero_model [file join $::src_dir .. models vad silero_vad_16k.xml]] $config]] \
+        @SCRIPT@ $script] {
         lappend auto_path @MOCKS@
         package require Thread
         source [file join @APP@ engine.tcl]
@@ -805,6 +806,10 @@ test silero-without-ov "with ov absent, selecting Silero is an error" -constrain
 test silero-bad-device "a Silero device that cannot load is an error, not a CPU retry" -constraints {whisperReady sileroReady} -body {
     init_worker $src_dir whisper-ov $whisper_model {vad_engine silero vad_device NODEVICE} {puts "started: $status"}
 } -match glob -result "*Silero VAD cannot start on NODEVICE:*"
+
+test silero-path-from-config "the worker loads Silero from the path it is given" -constraints whisperReady -body {
+    init_worker $src_dir whisper-ov $whisper_model {vad_engine silero silero_model /nonexistent/silero.xml} {puts "started: $status"}
+} -match glob -result "*Silero VAD cannot start on CPU:*/nonexistent/silero.xml*"
 
 test close-frees-silero "close frees the Silero model and request" -constraints {whisperReady sileroReady} -body {
     init_worker $src_dir whisper-ov $whisper_model {vad_engine silero} {

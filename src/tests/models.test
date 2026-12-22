@@ -1,0 +1,68 @@
+#!/usr/bin/env tclsh
+# models.test - where models are looked for
+
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+set repo [file dirname [file dirname $here]]
+if {[file exists [file join $repo src models.tcl]]} { source [file join $repo src models.tcl] }
+
+set saved_env [array get ::env]
+proc clean {} {
+    unset -nocomplain ::env(TALKIE_MODELS) ::env(XDG_DATA_HOME) ::kit_id
+    array set ::env $::saved_env
+}
+proc bare {} { unset -nocomplain ::env(TALKIE_MODELS) ::env(XDG_DATA_HOME) ::kit_id }
+
+test root-checkout "a checkout keeps models in the repo" -setup bare -cleanup clean -body {
+    list [::models::root] [::models::path vosk m1]
+} -result [list [file join $repo models] [file join $repo models vosk m1]]
+
+test root-kit "a kit keeps models in the user's data folder" -setup {
+    bare
+    set ::kit_id abc
+} -cleanup clean -body {
+    ::models::root
+} -result [file join $::env(HOME) .local share talkie models]
+
+test root-kit-xdg "XDG_DATA_HOME moves the kit's data folder" -setup {
+    bare
+    set ::kit_id abc
+    set ::env(XDG_DATA_HOME) /data/xdg
+} -cleanup clean -body {
+    ::models::root
+} -result /data/xdg/talkie/models
+
+test root-env-wins "TALKIE_MODELS overrides the kit and XDG folders" -setup {
+    bare
+    set ::kit_id abc
+    set ::env(XDG_DATA_HOME) /data/xdg
+    set ::env(TALKIE_MODELS) /my/models
+} -cleanup clean -body {
+    ::models::root
+} -result /my/models
+
+test root-env-relative "a relative TALKIE_MODELS gives an absolute root" -setup {
+    bare
+    set ::env(TALKIE_MODELS) my-models
+} -cleanup clean -body {
+    ::models::root
+} -result [file join [pwd] my-models]
+
+test root-env-empty-ignored "an empty TALKIE_MODELS is not set" -setup {
+    bare
+    set ::env(TALKIE_MODELS) ""
+} -cleanup clean -body {
+    ::models::root
+} -result [file join $repo models]
+
+test silero-ignores-root "Silero stays with the installation" -setup {
+    bare
+    set ::kit_id abc
+    set ::env(TALKIE_MODELS) /my/models
+} -cleanup clean -body {
+    ::models::silero
+} -result [file join $repo models vad silero_vad_16k.xml]
+
+cleanupTests

@@ -18,8 +18,7 @@ proc run_app {config script} {
         foreach f {worker config ui-layout engine audio} { source [file join $script_dir $f.tcl] }
         # Only the window procs from talkie.tcl, which starts the app when sourced
         set src [cat [file join $script_dir talkie.tcl]]
-        foreach p {error_text partial_text} { eval [lindex [regexp -inline "proc $p .*?\n\}\n" $src] 0] }
-        proc get_model_path {f} { file join $::script_dir .. models whisper-ov $f }
+        foreach p {error_text partial_text get_model_path} { eval [lindex [regexp -inline "proc $p .*?\n\}\n" $src] 0] }
         namespace eval ::output { proc reset_textproc {} {} ; proc tid {} { thread::id } }
         set ::saved {}
         proc state_save {v} { lappend ::saved $v }

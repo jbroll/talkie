@@ -6,6 +6,7 @@
 # This architecture ensures audio capture is never blocked by STT latency.
 
 source [file join [file dirname [info script]] worker.tcl]
+source [file join [file dirname [file normalize [info script]]] models.tcl]
 
 namespace eval ::engine {
     variable recognizer_cmd ""
@@ -239,10 +240,9 @@ namespace eval ::engine {
                 # Load Silero VAD if configured
                 if {[info exists config(vad_engine)] && $config(vad_engine) eq "silero"} {
                     source [file join $script_dir vad_silero.tcl]
-                    set vad_model [file join $script_dir .. models vad silero_vad_16k.xml]
                     set vad_device     [expr {[info exists config(vad_device)]        ? $config(vad_device)        : "CPU"}]
                     set vad_thresh     [expr {[info exists config(vad_threshold)]     ? $config(vad_threshold)     : 0.5}]
-                    ::vad::silero::init $vad_model $vad_device $vad_thresh $sample_rate
+                    ::vad::silero::init $config(silero_model) $vad_device $vad_thresh $sample_rate
                 }
 
                 if {![file exists $model_path]} {
@@ -794,6 +794,7 @@ namespace eval ::engine {
         set config_dict [array get ::config]
         lappend config_dict audio_chunk_seconds $::audio_chunk_seconds
         lappend config_dict endpointing [get_property $engine_name endpointing]
+        lappend config_dict silero_model [::models::silero]
         set init [list ::processing::worker::init [thread::id] $engine_name $engine_type $model_path \
             $::device_sample_rate $::script_dir $config_dict]
         ::worker::send_async $processing_worker_name [string map [list @INIT@ $init @MAIN@ [thread::id]] {
