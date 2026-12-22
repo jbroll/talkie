@@ -1,0 +1,111 @@
+# vosk.test - tcltest suite for the Vosk critcl binding.
+# Run: tclsh vosk.test
+# Requires the built package (make all) and the base Vosk model.
+
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+set root [file normalize [file join $here .. .. ..]]
+lappend auto_path [file join $here .. lib]
+package require vosk
+
+set model_dir [file join $root models vosk vosk-model-en-us-0.22-lgraph]
+testConstraint voskReady [file isdirectory $model_dir]
+
+set fp [open [file join $root test_audio voice-sample.wav] rb]
+seek $fp 44
+set clip [read $fp [expr {7 * 44100 * 2}]]
+close $fp
+set clip_and_silence $clip[string repeat \0 [expr {3 * 44100 * 2}]]
+
+# Returns the last partial.
+proc feed {pcm} {
+    for {set i 0} {$i < [string length $pcm]} {incr i 2204} {
+        set r [$::rec process [string range $pcm $i $i+2203]]
+    }
+    dict get $r partial
+}
+
+proc rss_mb {} {
+    set fp [open /proc/self/status]
+    try { regexp {VmRSS:\s+(\d+)} [read $fp] -> kb } finally { close $fp }
+    expr {$kb / 1024}
+}
+
+foreach {name json key expected} {
+    alternatives     {{"alternatives" : [{"confidence" : 0.87, "text" : "hello there"}]}}  text       {hello there}
+    small-confidence {{"alternatives" : [{"confidence" : 0.87, "text" : "hello there"}]}}  confidence 87.0
+    large-confidence {{"alternatives" : [{"confidence" : 925.433899, "text" : "hi"}]}}     confidence 925.433899
+    plain-text       {{"text" : "just text"}}                                              confidence 100.0
+    partial          {{"partial" : "hel"}}                                                 partial    hel
+    escapes          {{"text" : "a \"b\" \\ \u00e9"}}                                      text       "a \"b\" \\ \u00e9"
+    raw-utf8         "{\"text\" : \"caf\u00e9\"}"                                          text       "caf\u00e9"
+    key-as-value     {{"alternatives" : [{"text" : "confidence", "confidence" : 5.5}]}}    confidence 5.5
+} {
+    test parse-$name "parse_result reads $key" -body {
+        dict get [vosk::parse_result $json] $key
+    } -result $expected
+}
+
+test parse-keys {parse_result fills in the keys the JSON lacks} -body {
+    vosk::parse_result {{}}
+} -result {partial {} text {} confidence 100.0}
+
+foreach {name options expected} [list \
+    bad-model-dir  {-path /no/such/model}          */no/such/model* \
+    no-path        {-rate 16000}                   *-path* \
+    bad-rate       [list -path $model_dir -rate 0] *-rate* \
+    unknown-option {-bogus 1}                      *-bogus* \
+] {
+    test $name {create names what is wrong} -body {
+        vosk::create {*}$options
+    } -returnCodes error -match glob -result $expected
+}
+
+# Loading the model takes seconds, so the handle tests share one recognizer.
+if {[testConstraint voskReady]} { set rec [vosk::create -path $model_dir -rate 44100.0] }
+
+test transcribe {a known clip is transcribed} -constraints voskReady -body {
+    feed $clip
+    dict get [$rec final-result] text
+} -match glob -result {*sample voice recording*}
+
+test empty-final {final-result without audio is empty} -constraints voskReady -body {
+    $rec final-result
+} -result {text {} confidence 100}
+
+test internal-endpoint-kept {text Vosk finished inside process stays in partials and the final} -constraints voskReady -body {
+    set partial [feed $clip_and_silence]
+    set idle [dict get [$rec process ""] partial]
+    set final [$rec final-result]
+    list [string match "hi there*sample voice recording*" $partial] [string equal $idle $partial] \
+        [string match "hi there*sample voice recording*" [dict get $final text]] \
+        [expr {[dict get $final confidence] > 500}] [$rec final-result]
+} -result {1 1 1 1 {text {} confidence 100}}
+
+test reset-clears {reset drops the kept text} -constraints voskReady -body {
+    feed $clip_and_silence
+    list [$rec reset] [string match *sample* [dict get [$rec final-result] text]]
+} -result {ok 0}
+
+test short-process {less than one sample adds no audio} -constraints voskReady -setup {
+    $rec reset
+} -body {
+    list [$rec process ""] [$rec process x] [$rec final-result]
+} -result {{partial {} endpoint 0} {partial {} endpoint 0} {text {} confidence 100}}
+
+test close-deletes {close deletes the handle command} -constraints voskReady -body {
+    list [$rec close] [info commands $rec]
+} -result {ok {}}
+
+test close-frees-model {repeated create and close does not accumulate models} -constraints voskReady -body {
+    foreach cycle {1 2 3} {
+        [vosk::create -path $model_dir -rate 44100] close
+        lappend rss [rss_mb]
+    }
+    set growth [expr {[lindex $rss 2] - [lindex $rss 0]}]
+    expr {$growth < 100 ? "ok" : "grew $growth MB"}
+} -result ok
+
+cleanupTests

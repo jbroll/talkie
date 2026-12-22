@@ -16,9 +16,7 @@ proc ::stt::create {engine_name model_path rate {cfg {}}} {
     switch -- $engine_name {
         vosk {
             package require vosk
-            if {[info commands vosk::set_log_level] ne ""} { vosk::set_log_level -1 }
-            set m [vosk::load_model -path $model_path]
-            return [$m create_recognizer -rate $rate -alternatives 1]
+            return [vosk::create -path $model_path -rate $rate]
         }
         sherpa-onnx {
             package require sherpa
