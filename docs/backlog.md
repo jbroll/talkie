@@ -33,3 +33,9 @@ test: 84 ordinary results also exceed 9.
 
 - Real speech in the same segment as a loop is dropped with it.
 - The decode still runs to its token limit first, so the delay remains.
+
+## Meter shows no value after Silero falls back to the energy threshold
+
+When Silero cannot load, the processing worker switches to the energy threshold,
+but the main thread's `::config(vad_engine)` stays `silero`. The meter then shows
+`VAD:    ---` instead of the threshold (`src/engine.tcl`).
