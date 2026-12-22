@@ -22,13 +22,14 @@ Likely cause: Whisper invents text on near-silent audio and then loops until it
 reaches its length limit (`max_length` 448 tokens in the model's
 `generation_config.json`). The binding sets no limit of its own.
 
-Options to test:
+Decision (2026-12-22): treat such a result as an error. If a phrase of 1 to 8
+words repeats 8 or more times in a row, ignoring case and punctuation, log it and
+type nothing.
 
-- Set `max_new_tokens` from the segment's duration. The 51 s case, at 9 words per
-  second, needs a tight limit or a separate check for repetition.
-- Set `no_repeat_ngram_size` or `repetition_penalty`, and check that deliberate
-  repetition still transcribes.
-- Drop a result that is mostly one repeated phrase before it is typed.
-- Skip decoding when too little of the segment scored as speech.
+Checked against the 3,295 results then in the log, the rule catches all nine
+loops and nothing else. The shortest loop repeated 30 times, and no other result
+repeated a phrase more than five times. Words per second does not work as the
+test: 84 ordinary results also exceed 9.
 
-A test needs a quiet clip that triggers the loop. None is saved yet.
+- Real speech in the same segment as a loop is dropped with it.
+- The decode still runs to its token limit first, so the delay remains.
