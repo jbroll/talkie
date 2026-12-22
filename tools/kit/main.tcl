@@ -64,7 +64,8 @@ proc ::kit::remove_old {} {
     variable cache
     variable folder
     set old [lmap dir [glob -nocomplain -types d -directory $cache kit-*] {
-        if {$dir eq $folder || [file type $dir] ne "directory"} continue
+        # Another start may remove a folder at any point
+        if {$dir eq $folder || [catch {file type $dir} type] || $type ne "directory"} continue
         set dir
     }]
     if {![llength $old]} return
@@ -76,15 +77,18 @@ proc ::kit::remove_old {} {
             file rename $dir $dir.[pid]
             file delete -force $dir.[pid]
         } on error {message} {
-            puts stderr "Talkie: cannot remove $dir: $message"
+            if {[file exists $dir] || [file exists $dir.[pid]]} { puts stderr "Talkie: cannot remove $dir: $message" }
         }
     }
 }
 
 if {![file isdirectory $::kit::folder]} { ::kit::unpack }
+if {![file exists $::kit::script]} {
+    ::kit::fail "Talkie cannot start: $::kit::script is missing. Delete $::kit::folder and start Talkie again"
+}
 # access(2) denies execution on a noexec mount, where no library could load
 if {![file executable $::kit::script]} {
-    ::kit::fail "Talkie cannot run from $::kit::cache: it is mounted noexec, or $::kit::script is damaged"
+    ::kit::fail "Talkie cannot run from $::kit::cache: it is mounted noexec, or $::kit::script is not executable"
 }
 set ::env(TALKIE_KIT_ID) $::kit::id
 set argv0 $::kit::script

@@ -29,6 +29,7 @@ proc make_kit {id} {
         set root [file dirname [file dirname [file normalize [info script]]]]
         puts [list $root [llength [glob -directory $root/lib/many *]] $env(TALKIE_KIT_ID)]
         if {[info exists env(MARK)]} { puts \u2713 }
+        if {[info exists env(EVAL)]} { eval $env(EVAL) }
         if {[info exists env(HOLD)]} {
             load $root/lib/thread.so Thread
             puts ready
@@ -159,6 +160,15 @@ test old-kit-is-removed "a kit no process uses is removed after a start of anoth
     list $before [folders $cache]
 } -result {kit-bbb kit-aaa}
 
+test vanished-kits-are-skipped "an old kit that another start removes first is no error" -body {
+    set cache [fresh_cache]
+    run $other $cache
+    set at_listing {rename glob _glob; proc glob {args} { list {*}[_glob {*}$args] $::kit::cache/kit-gone }}
+    set at_check {proc ::kit::in_use {dir maps} { file delete -force $dir; return 0 }}
+    set out [exec env XDG_CACHE_HOME=$cache EVAL=$at_listing\n$at_check timeout 30 $kit 2>@1]
+    list [expr {[lindex [split $out \n] end] eq [expected $cache aaa]}] [folders $cache]
+} -result {1 kit-aaa}
+
 test only-kits-are-removed "files, links and other folders in the cache stay, and so does a link's target" -body {
     set cache [fresh_cache]
     file mkdir [file join $cache talkie ov] [file join $cache kit-outside] [file join $cache precious]
@@ -181,6 +191,14 @@ test failed-start-removes-nothing "old kits stay when Talkie does not start" -bo
     writeFile [file join $cache talkie kit-aaa src talkie.tcl] {error broken}
     list [lindex [run_failing $kit $cache] 1] [folders $cache]
 } -result {1 {kit-aaa kit-bbb}}
+
+test missing-script "a folder without its script is named as the one to delete, exit 1" -body {
+    set cache [fresh_cache]
+    set folder [file join $cache talkie kit-aaa]
+    file mkdir $folder
+    lassign [run_failing $kit $cache] failed code out
+    list $failed $code [string match "*src/talkie.tcl is missing. Delete $folder *" $out]
+} -result {1 1 1}
 
 test unwritable-cache "a cache that cannot be written is named, exit 1" -constraints notRoot -body {
     set cache [fresh_cache]

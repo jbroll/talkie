@@ -37,6 +37,7 @@ check_single_instance
 set script_dir [file dirname [file normalize [info script]]]
 if {[info exists ::env(TALKIE_KIT_ID)]} {
     set ::kit_id $::env(TALKIE_KIT_ID)
+    unset ::env(TALKIE_KIT_ID)
     set ::package_paths [list [file join [file dirname $script_dir] lib]]
     # A package installed on the machine must not stand in for one of the kit's
     set auto_path [list $::tcl_library]
@@ -51,7 +52,9 @@ lappend auto_path {*}$::package_paths
 try {
     package require Tk
 } on error {message options} {
-    if {![string match "*display*" $message]} { return -options $options $message }
+    if {![string match "no display name*" $message] && ![string match "couldn't connect to display*" $message]} {
+        return -options $options $message
+    }
     puts stderr "Talkie needs an X display"
     exit 1
 }
@@ -222,7 +225,7 @@ proc check_and_display_uinput_status {} {
 after idle {
     after 100 {
         set frame [wm frame .]
-        if {$frame ne "0x0"} {
+        if {$frame ne "0x0" && [auto_execok xprop] ne ""} {
             exec xprop -id $frame -f _NET_WM_PID 32c -set _NET_WM_PID [pid]
         }
     }

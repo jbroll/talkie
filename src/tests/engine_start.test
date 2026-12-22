@@ -162,6 +162,23 @@ test microphone-rate "the recognizer restarts only for a microphone with another
     }]
 } -match glob -result "*OPEN Same 16000*RESULT 0 1\n*RESULT 1\n*OPEN Other 48000*RESULT Transcribing"
 
+test display-errors "only Tk's own words for a missing display are reported as one" -body {
+    regexp {try \{\n    package require Tk\n.*?\n\}\n} [readFile [file join [file dirname $here] talkie.tcl]] block
+    lmap message {
+        {no display name and no $DISPLAY environment variable}
+        {couldn't connect to display ":9"}
+        {couldn't load file "/home/display/libtk.so": no such file}
+    } {
+        interp create child
+        child alias package error $message
+        child alias puts list
+        child alias exit list exit
+        catch {child eval $block} result
+        interp delete child
+        set result
+    }
+} -result {{exit 1} {exit 1} {couldn't load file "/home/display/libtk.so": no such file}}
+
 test quit-during-load "quitting does not wait for the model" -constraints tk -body {
     run_app {vad_engine threshold} {
         ::engine::initialize
