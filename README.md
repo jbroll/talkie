@@ -19,8 +19,8 @@ The application monitors microphone input, performs voice activity detection, tr
   - **whisper-ov** (in-process) — OpenVINO GenAI WhisperPipeline on CPU or NPU; batch transcription of OpenVINO IR Whisper models (default model `whisper-base.en-int8-ov`)
 
   All engines run in-process (critcl); there is no external/Python engine.
-- Voice activity detection: energy threshold or **Silero VAD** (OpenVINO, CPU/NPU)
-- Capability-aware endpointing: streaming models finalize on their own end-of-utterance signal; batch models finalize on VAD-silence or partial-stability
+- Voice activity detection: energy threshold or **Silero VAD** (OpenVINO)
+- Capability-aware endpointing: streaming sherpa-onnx models finalize on their own end-of-utterance signal; Vosk and batch models finalize on VAD-silence or partial-stability
 - Utterance-level confidence filtering
 - Keyboard event simulation via uinput
 - Voice command macro system (punctuation, symbols, formatting)
@@ -51,7 +51,7 @@ src/
 ├── ui-layout.tcl       # Tk interface
 ├── phrases.tcl         # Guide pane: free-form text with right-click Send to the last active window
 ├── feedback.tcl        # Feedback logging
-├── vad_silero.tcl      # Silero VAD (OpenVINO, CPU/NPU) with resampling
+├── vad_silero.tcl      # Silero VAD (OpenVINO) with resampling
 ├── pa/                 # PortAudio critcl bindings
 ├── audio/              # Audio energy calculation critcl bindings
 ├── common/             # recognizer.h, the C++ layer shared by the speech bindings
@@ -99,7 +99,7 @@ Pipeline: Audio → Processing → Output   (Output also notifies Main for displ
 
 **Data Flow:**
 1. **Audio Worker**: PortAudio delivers ~25ms chunks, queues to Processing (never blocks). Stale chunks (>500ms old) are dropped to prevent backlog after suspend/idle.
-2. **Processing Worker**: VAD (energy threshold or Silero) + speech recognition. For `self`-endpoint engines (streaming sherpa/vosk) it finalizes on the recognizer's endpoint; for `external` engines it uses `engine::should_finalize` (energy-silence OR partial-stability).
+2. **Processing Worker**: VAD (energy threshold or Silero) + speech recognition. For `self`-endpoint models (streaming sherpa-onnx) it finalizes on the recognizer's endpoint; for `external` ones (Vosk, whisper-ov, offline sherpa-onnx) it uses `engine::should_finalize` (energy-silence OR partial-stability).
 3. **Output Worker**: killword + utterance-level confidence filtering, `textproc` (spacing/voice-commands/capitalization), then uinput typing. Lowercases ALL-CAPS recognizer output so sentence-casing applies (Parakeet/Moonshine/Whisper/Canary already emit proper case).
 4. **Main Thread**: GUI updates throttled to 5Hz.
 
@@ -121,6 +121,20 @@ The `sherpa-onnx` engine inspects the selected model directory (`sherpa::detect_
 
 Batch (offline) recognizers buffer the utterance's audio during `process` and decode once in `final-result`.
 
+### Speech bindings
+
+`ov`, `sherpa` and `vosk` share `src/common/recognizer.h`. It creates the handle's Tcl command, dispatches its subcommands, parses options, builds the result dicts and returns C++ exceptions from the speech libraries as Tcl errors. An engine subclasses `Recognizer`, or `BatchRecognizer` when it decodes once at the end.
+
+Every handle follows these rules:
+- `process` with fewer than 2 bytes adds no audio.
+- `final-result` clears the utterance. A failed decode in a batch or streaming sherpa-onnx model also drops it.
+- `confidence` is 100 when the engine gives none.
+- `close` deletes the command and frees the model.
+
+Vosk can finish an utterance inside `process`. The binding keeps that text and joins it into later partials and the final text. The final confidence is the highest of the joined parts.
+
+Whisper and Silero VAD use one OpenVINO version, which `ov` finds through `DT_RPATH`. `DT_RUNPATH` does not work, because the OpenVINO libraries load each other and it does not apply to those loads. Only the NPU and GPU drivers need `LD_LIBRARY_PATH`, which `talkie.sh` sets.
+
 ### Engine and model selection
 
 Selection is engine-first: Settings → Speech Engine picks the engine, and the Model dropdown lists only that engine's directories (`models/vosk`, `models/sherpa-onnx`, `models/whisper-ov`). The model must match the engine's expected layout — a sherpa model under `models/whisper-ov/` will not load, and vice versa. A missing or unloadable model degrades gracefully: the GUI starts with a warning so another engine can be picked.
@@ -137,9 +151,9 @@ Within `sherpa-onnx`, behavior is model-driven: the engine inspects the director
 
 ### Speech libraries
 The build needs all three.
-- sherpa-onnx C shared library and headers in `~/.local`, installed with `tools/install-sherpa-onnx-lib.sh <url>`
-- `libvosk.so` in `~/.local/lib` and `vosk_api.h` in `~/.local/include`, see [src/vosk/VOSK_LIBRARY_EXTRACTION.md](src/vosk/VOSK_LIBRARY_EXTRACTION.md)
-- OpenVINO 2026.4 in `~/pkg/ov-genai-venv` and the OpenVINO GenAI headers, see [MODELS.md](MODELS.md#whisper-ov-openvino-genai-in-process). whisper-ov and Silero VAD both use them.
+- `sherpa` links `libsherpa-onnx-c-api.so` and `libonnxruntime.so` from a sherpa-onnx release. `tools/install-sherpa-onnx-lib.sh <url>` installs them and their headers in `~/.local`.
+- `vosk` links `libvosk.so` from the Vosk Python wheel, in `~/.local/lib`, and needs `vosk_api.h` in `~/.local/include`, see [src/vosk/VOSK_LIBRARY_EXTRACTION.md](src/vosk/VOSK_LIBRARY_EXTRACTION.md)
+- `ov` links the OpenVINO 2026.4 core, C API and GenAI libraries from the pip wheels in `~/pkg/ov-genai-venv`, and needs the OpenVINO GenAI headers, see [MODELS.md](MODELS.md#whisper-ov-openvino-genai-in-process).
 
 An Intel NPU is optional. Silero VAD falls back to CPU, then to the energy threshold.
 
@@ -173,7 +187,7 @@ tools/install-sherpa-onnx-lib.sh <sherpa-onnx-...-linux-x64-shared.tar.bz2 URL>
 cd src
 make build
 ```
-This compiles the `pa`, `audio`, `uinput`, `ov`, `sherpa` and `vosk` packages.
+This compiles the `pa`, `audio`, `uinput`, `ov`, `sherpa` and `vosk` packages. The built packages are not in git: after updating the source, run `make build` again and restart Talkie.
 
 ### 3. Configure uinput Access
 ```bash
@@ -326,6 +340,7 @@ Talkie logs to `~/.config/talkie/feedback.jsonl` (JSON Lines) for analysis.
 ### Building
 ```bash
 cd src && make build       # all critcl packages
+make -C src/ov test        # ov binding tests (needs OpenVINO + the Silero model)
 cd src/sherpa && make test # sherpa binding tests (needs the C lib + models)
 tclsh src/vosk/tests/vosk.test   # Vosk binding tests (needs libvosk + model)
 cd src/tests && tclsh all_tests.tcl
@@ -337,7 +352,9 @@ Work reaches `main` through `land <branch>` from org-hooks. This repo has no com
 
 ### Adding a Speech Engine
 1. Add an entry to `engine_registry` in `src/engine.tcl`.
-2. Add a critcl package under `src/` and a `stt::create` branch in `src/stt.tcl`.
+2. Add a critcl package under `src/`, compiled as C++17. Its create command passes a `Recognizer` subclass to `recognizer_command`. Do not use `critcl::cproc` with a `Tcl_Obj*` return type: it crashes on Tcl 9.
+3. Add the package to `src/Makefile`, and its `lib` directory to `auto_path` in `::processing::worker::init` in `src/engine.tcl`.
+4. Add a `stt::create` branch in `src/stt.tcl`.
 
 ### Adding a sherpa-onnx model type
 In `src/sherpa/`:
@@ -369,7 +386,7 @@ Verify the model directory in the config matches an actual directory under `mode
 The label shows `(not raised)`. The installed TkX is older than this Talkie and its activation request is one xfwm4 raises without focusing when focus follows the mouse. Rebuild it with `make -C ~/src/jbr.tcl/tkx install` and restart Talkie.
 
 ### Which engines can use the NPU?
-`sherpa-onnx` and `vosk` run on the CPU: the prebuilt sherpa-onnx library exposes CPU/CUDA/CoreML, not an Intel-NPU ASR path. `whisper-ov` can run on the NPU (`whisperov_device = NPU`). The VAD "Device" (CPU/NPU) option applies to **Silero VAD only**.
+`sherpa-onnx` and `vosk` run on the CPU: the prebuilt sherpa-onnx library exposes CPU/CUDA/CoreML, not an Intel-NPU ASR path. `whisper-ov` can run on the NPU (`whisperov_device = NPU`). Silero VAD does not load on the NPU. With its Device set to `NPU` it falls back to the CPU.
 
 ## License
 

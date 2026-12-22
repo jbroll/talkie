@@ -139,7 +139,6 @@ This prevents the scheduler from placing compute-intensive threads on slower E-c
 **For faster recognition:**
 1. Use smaller model (`vosk-model-small-en-us-0.15`)
 2. Lower `--beam` and `--lattice-beam` in the model's `conf/model.conf`
-3. Keep `max_alternatives` at 1 (0 gives no confidence score)
 
 **For better accuracy:**
 1. Use larger model (`vosk-model-en-us-0.22-lgraph` or full)

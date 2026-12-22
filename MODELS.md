@@ -94,7 +94,7 @@ python3 -m venv ~/pkg/ov-genai-venv
 ~/pkg/ov-genai-venv/bin/pip install openvino==2026.4.1 openvino-genai==2026.4.1.0 openvino-tokenizers==2026.4.1.0
 # GenAI looks for the tokenizers extension beside its own lib:
 ln -s ../openvino_tokenizers/lib/libopenvino_tokenizers.so \
-  ~/pkg/ov-genai-venv/lib/python3*/site-packages/openvino_genai/libopenvino_tokenizers.so
+  ~/pkg/ov-genai-venv/lib/python3*/site-packages/openvino_genai/
 # The wheels have no GenAI headers:
 git clone --depth 1 --branch 2026.4.1.0 https://github.com/openvinotoolkit/openvino.genai.git ~/pkg/openvino.genai-2026.4
 make -C src/ov

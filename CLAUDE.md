@@ -59,6 +59,7 @@ Talkie is a modular speech-to-text application for Linux. See [README.md](README
 - Always brace `expr` expressions: `expr {$x + $y}`
 - Use `[list]` for command construction (avoid string concatenation)
 - Namespace all code with `namespace eval`
+- Never use `critcl::cproc` with a `Tcl_Obj*` return type: it crashes on Tcl 9
 - Extract complex bind logic to named procs
 
 ### Adding Features

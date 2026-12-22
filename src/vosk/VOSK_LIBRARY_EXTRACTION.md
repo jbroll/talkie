@@ -1,8 +1,8 @@
 # Extracting Vosk Library from Python Wheel
 
 This guide documents the process of obtaining the Vosk C library and headers
-without requiring Python dependencies, by extracting them from the official
-Python wheel package.
+without requiring Python dependencies. The library comes from the official
+Python wheel, and the header from the source repository at the same version.
 
 ## Why This Approach?
 
@@ -34,24 +34,27 @@ cd /tmp
 unzip -q vosk.whl
 
 # Examine the structure
-find . -name "*.so" -o -name "*.h" | head -10
+find vosk -name "*.so"
 ```
 
-### 3. Locate the Library and Headers
-
-The extraction reveals the key files:
+### 3. Locate the Library
 
 ```bash
 # The main shared library (26MB compiled Vosk)
 ls -la vosk/libvosk.so
 # -rwxr-xr-x 1 user user 25986496 vosk/libvosk.so
-
-# The C API header from the source tree
-ls -la vosk-api-0.3.45/src/vosk_api.h
-# -rw-rw-r-- 1 user user 12445 vosk-api-0.3.45/src/vosk_api.h
 ```
 
-### 4. Install to System Location
+### 4. Download the Header
+
+The wheel has no `vosk_api.h`:
+
+```bash
+wget -O /tmp/vosk_api.h \
+  https://raw.githubusercontent.com/alphacep/vosk-api/v0.3.45/src/vosk_api.h
+```
+
+### 5. Install to System Location
 
 ```bash
 # Create directories if needed
@@ -61,13 +64,13 @@ mkdir -p ~/.local/lib ~/.local/include
 cp vosk/libvosk.so ~/.local/lib/
 
 # Install the header
-cp vosk-api-0.3.45/src/vosk_api.h ~/.local/include/
+cp /tmp/vosk_api.h ~/.local/include/
 
 # Verify installation
 ls -la ~/.local/lib/libvosk.so ~/.local/include/vosk_api.h
 ```
 
-### 5. Verify Library Dependencies
+### 6. Verify Library Dependencies
 
 ```bash
 # Check what the library depends on (should be minimal)
