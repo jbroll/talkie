@@ -62,11 +62,11 @@
 
 **Interfaces:**
 - Consumes: `::kit_id` as Task 1 defines its use.
-- Produces: `tools/kit/build.sh` → `build/talkie-<version>-x86_64`, where `<version>` is `git describe --always --dirty`. Environment variable `TALKIE_KIT_ID` set for the unpacked Talkie, and `::kit_id` set from it in `src/talkie.tcl` before anything is sourced. `::package_paths`, the list of script library folders, set once in `talkie.tcl` and passed to workers. Unpacked layout: `bin/tclsh`, `lib/` (`tk9.1`, `thread3.0.5`, `tcllib`, `jbr`, `TkX`, `native/`), `src/`, `tools/`, `models/vad/`.
+- Produces: `tools/kit/build.sh` → `build/talkie-<version>-x86_64`, where `<version>` is `git describe --always --dirty`. Environment variable `TALKIE_KIT_ID` set for the unpacked Talkie, and `::kit_id` set from it in `src/talkie.tcl` before anything is sourced. `::package_paths`, the list of script library folders, set once in `talkie.tcl` and passed to workers. Unpacked layout: `lib/` (`tk9.1`, `thread3.0.5`, `tcllib`, `jbr`, `TkX`, `native/`), `src/`, `tools/`, `models/vad/`.
 
 - [ ] **Step 1:** `Containerfile` from `almalinux:8` with `gcc-toolset-14` and the X11, Xft, Xss, fontconfig and ALSA development packages. Build Tcl with `--disable-shared`, then Tk and Thread as shared libraries against its stubs. Tcl and Tk are pinned to commits `98f74013e2` and `21efe9a0a`.
 - [ ] **Step 2:** Write `unpack.test`, run against a small kit whose payload is a script that prints its own folder: `first-start-unpacks`, `second-start-reuses` (folder mtime unchanged), `interrupted-unpack-recovers` (leftover temporary folder present), `two-starts-at-once`, `path-with-spaces-and-brackets`, `through-a-symlink`, `cache-cleared`, `running-kit-is-kept`, `old-kit-is-removed`, `unwritable-cache` (message names the folder, exit 1).
-- [ ] **Step 3:** Implement `main.tcl`: unpack to `kit-<id>.<pid>`, `file rename` into place, treat an existing target as success, then replace itself with `bin/tclsh src/talkie.tcl`. A kit counts as running when a `/proc/<pid>/exe` resolves inside its folder.
+- [ ] **Step 3:** Implement `main.tcl`: unpack to `kit-<id>.<pid>`, `file rename` into place, treat an existing target as success, then `source` the unpacked `src/talkie.tcl` in the same process. A kit counts as running when `/proc/<pid>/maps` of a live process names a file inside its folder. The kit zip needs `tcl_library/`, copied from `//zipfs:/app/tcl_library` of the new tclsh, because `zipfs mkimg` replaces the zip attached to it.
 - [ ] **Step 4:** Build `pa`, `audio` and `uinput` in the container, with PortAudio static and ALSA from the system.
 - [ ] **Step 5:** In a `debian:12` container with Xvfb and the spec's system libraries, the kit opens a window titled `Talkie`. Without a display it prints `Talkie needs an X display` and exits 1.
 - [ ] **Step 6:** `unpack.test` passes and the full suite exits 0. Commit `feat: build Talkie as one Tcl kit`.
@@ -85,7 +85,7 @@
 
 - [ ] **Step 1:** Write `check-symbols.sh` and confirm it reports the laptop's `~/.local/lib/whisper.cpp` (`GLIBC_2.38`) and accepts the OpenVINO CPU plugin (`GLIBC_2.27`).
 - [ ] **Step 2:** Fetch OpenVINO 2026.4.1 from its wheels, unpacked with `unzip`, keeping the core, C, IR frontend, CPU plugin, NPU plugin and compiler loader, TBB, hwloc, GenAI and tokenizers. If the compiler loader needs a newer glibc than the floor, leave it out and report what the NPU plugin does without it.
-- [ ] **Step 3:** Build whisper.cpp v1.9.6 with the options in `tools/install-whisper-cpp-lib.sh`. Fetch the pinned libvosk and sherpa-onnx releases.
+- [ ] **Step 3:** Build whisper.cpp v1.9.6 with the options in `tools/install-whisper-cpp-lib.sh`. Fetch the pinned libvosk and sherpa-onnx releases. AlmaLinux 8 has no `glslc` and its Vulkan headers are 1.3.283: build `glslc` from pinned shaderc and use pinned Khronos Vulkan and SPIR-V headers new enough for `VK_NV_cooperative_matrix2`, which stays on. Configure output must report coopmat2 support.
 - [ ] **Step 4:** Collect each library's license text into `licenses/` in the kit.
 - [ ] **Step 5:** `check-symbols.sh` passes on the unpacked kit, `readelf -d` shows no `/home` path in any file, and the kit is under 90 MB.
 - [ ] **Step 6:** In a clean `debian:12` container, `whisper-ov`, `whisper-cpp`, `vosk` and `sherpa` each `package require` without error, and `whisper-ov` transcribes the sample recording used by `whisper_contract.test` with the same text as the checkout. Models are mounted read-only.
