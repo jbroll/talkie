@@ -38,4 +38,6 @@ test: 84 ordinary results also exceed 9.
 
 New users need a walkthrough for giving Talkie access to their input devices.
 Cover choosing and testing a microphone, and access to `/dev/uinput`, which
-Talkie types through. Some systems allow only root to open it.
+Talkie types through. Some systems allow only root to open it. Also cover the
+Vulkan driver a graphics card needs before Talkie lists it: the package differs
+by distribution, such as `mesa-vulkan-radeon` on Void Linux.

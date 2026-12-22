@@ -232,6 +232,8 @@ static void tcl_notify_proc(ClientData cd, int mask) {
     ckfree(buf);
 }
 
+static int open_streams = 0;  /* in all threads */
+
 /* Cleanup for stream object when command is deleted */
 static void stream_delete(ClientData cd) {
     StreamCtx *ctx = (StreamCtx*)cd;
@@ -241,6 +243,7 @@ static void stream_delete(ClientData cd) {
         Pa_StopStream(ctx->stream);
         Pa_CloseStream(ctx->stream);
         ctx->stream = NULL;
+        __atomic_sub_fetch(&open_streams, 1, __ATOMIC_SEQ_CST);
     }
     /* remove Tcl file handler first */
     if (ctx->notify_fd[0] >= 0) {
@@ -279,6 +282,18 @@ static int PaInitCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const
     }
     Tcl_SetObjResult(interp, Tcl_NewIntObj(0));
     return TCL_OK;
+}
+
+/* Tcl command: pa::rescan - PortAudio lists devices only when it initializes.
+   Every interpreter that loads this package initializes it once more. */
+static int PaRescanCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[]) {
+    (void)cd; (void)objv; (void)objc;
+    if (__atomic_load_n(&open_streams, __ATOMIC_SEQ_CST) > 0) {
+        Tcl_AppendResult(interp, "cannot rescan while a stream is open", NULL);
+        return TCL_ERROR;
+    }
+    while (Pa_Terminate() == paNoError) {}
+    return PaInitCmd(cd, interp, objc, objv);
 }
 
 /* Tcl command: pa::list_devices -> list of dicts */
@@ -487,6 +502,8 @@ static int PaOpenStreamCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj 
         return TCL_ERROR;
     }
 
+    __atomic_add_fetch(&open_streams, 1, __ATOMIC_SEQ_CST);
+
     /* create unique Tcl command name */
     static int counter = 0;
     char namebuf[64];
@@ -511,6 +528,7 @@ static int PaOpenStreamCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj 
 critcl::cinit {
     Pa_Initialize();
     Tcl_CreateObjCommand(interp, "pa::init", PaInitCmd, NULL, NULL);
+    Tcl_CreateObjCommand(interp, "pa::rescan", PaRescanCmd, NULL, NULL);
     Tcl_CreateObjCommand(interp, "pa::list_devices", PaListDevicesCmd, NULL, NULL);
     Tcl_CreateObjCommand(interp, "pa::open_stream", PaOpenStreamCmd, NULL, NULL);
 } ""

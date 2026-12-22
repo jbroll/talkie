@@ -2,6 +2,7 @@
 # calibrate-vad.tcl - live energy-threshold calibrator for Talkie.
 
 source [file join [file dirname [file normalize [info script]]] .. src config_json.tcl]
+source [file join [file dirname [file normalize [info script]]] .. src input_device.tcl]
 
 namespace eval ::calibrate {
     variable levels {}
@@ -76,28 +77,10 @@ proc ::calibrate::slurp {path} {
     }
 }
 
+# Returns the configured microphone's name and rate; the name is "" when it is not there.
 proc ::calibrate::pick_device {preferred} {
-    set chosen ""
-    set rate 16000
-    set first ""
-    set first_rate 16000
-    foreach device [pa::list_devices] {
-        if {![dict exists $device maxInputChannels] || [dict get $device maxInputChannels] <= 0} continue
-        set name [dict get $device name]
-        if {$first eq ""} {
-            set first $name
-            set first_rate [dict get $device defaultSampleRate]
-        }
-        if {$name eq $preferred || [string match "*$preferred*" $name]} {
-            set chosen $name
-            set rate [dict get $device defaultSampleRate]
-        }
-    }
-    if {$chosen eq ""} {
-        set chosen $first
-        set rate $first_rate
-    }
-    return [list $chosen $rate]
+    set device [::audio::match_input $preferred [pa::list_devices]]
+    list [dict getdef $device name ""] [dict getdef $device defaultSampleRate 16000]
 }
 
 proc ::calibrate::on_audio {stream timestamp data} {
@@ -171,7 +154,7 @@ proc ::calibrate::main {} {
 
     lassign [pick_device $preferred] device rate
     if {$device eq ""} {
-        puts stderr "calibrate-vad: no input device found; check pa::list_devices"
+        puts stderr "calibrate-vad: microphone '$preferred' was not found"
         exit 1
     }
     set frames [expr {int($rate * 0.025)}]

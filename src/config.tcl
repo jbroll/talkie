@@ -243,22 +243,7 @@ proc config_typing_delay_change {args} {
     }
 }
 
-proc config_input_device_change {args} {
-    # Hot-swap audio input device without restart
-    set was_transcribing $::transcribing
-    if {$was_transcribing} {
-        set ::transcribing false
-        after 100  ;# Give audio callback time to finish
-    }
-
-    ::audio::restart_audio_stream
-
-    # Restore transcription state
-    if {$was_transcribing} {
-        set ::transcribing true
-    }
-}
-
+proc config_input_device_change {args} { ::audio::restart_audio_stream }
 
 proc state_transcribing_change {args} {
     if {$::engine_loading} {
@@ -269,8 +254,7 @@ proc state_transcribing_change {args} {
     }
     if {$::transcribing && ![::engine::running]} {
         set ::transcribing 0
-        state_save 0
-        ::audio::display_error $::engine::start_error
+        ::engine::start_when_ready
         return
     }
     # Protect against errors during engine switching

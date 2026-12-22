@@ -704,13 +704,10 @@ namespace eval ::engine {
         }
     }
 
-    # Why the engine is not running, shown again if the user presses Start
-    variable start_error ""
-
     proc fail {message} {
-        variable start_error $message
         puts stderr "ERROR: $message"
         set ::transcribing 0
+        state_save 0
         ::audio::display_error $message
         return false
     }
@@ -732,6 +729,16 @@ namespace eval ::engine {
         variable listen [expr {!!$value}]
         state_save $listen
         show_loading
+    }
+
+    # Start was pressed while nothing runs: wait for the load, or after a
+    # failure try again, looking for newly connected microphones first.
+    proc start_when_ready {} {
+        if {$::engine_loading} { return [listen_when_ready 1] }
+        cleanup
+        if {[catch {pa::rescan} err]} { puts stderr "Microphone rescan failed: $err" }
+        ::audio::refresh_devices
+        initialize 1
     }
 
     # Stops the engine and loads the one now configured, then listens again if it was listening.
@@ -774,6 +781,8 @@ namespace eval ::engine {
             return [fail "$engine_name model not found: $model_path"]
         }
 
+        if {$::input_device eq ""} { return [fail [no_microphone]] }
+
         puts "Loading $engine_name engine (type: $engine_type), model $model_path"
         set load_label $::config($cfg_key)
         set load_started [clock seconds]
@@ -792,6 +801,10 @@ namespace eval ::engine {
             thread::send -async @MAIN@ [list ::engine::loaded $code $result]
         }]
         return true
+    }
+
+    proc no_microphone {} {
+        return "Microphone '$::config(input_device)' was not found. Connect it and press Start, or choose another in Settings"
     }
 
     proc loading_text {} {
@@ -853,11 +866,10 @@ namespace eval ::engine {
         ::worker::send $audio_worker_name [list ::audio::worker::init \
             [::worker::tid $processing_worker_name] $::script_dir]
         set audio_response [::worker::send $audio_worker_name [list ::audio::worker::start_audio \
-            $::config(input_device) $::device_sample_rate $::device_frames_per_buffer]]
+            $::input_device $::device_sample_rate $::device_frames_per_buffer]]
         if {[dict get $audio_response status] ne "ok"} {
-            ::worker::destroy $audio_worker_name
-            ::worker::destroy $processing_worker_name
-            return [fail "Audio input '$::config(input_device)' did not start: [dict get $audio_response message]"]
+            cleanup
+            return [fail "Microphone '$::config(input_device)' did not start: [dict get $audio_response message]"]
         }
         puts "✓ Audio capture running (decoupled from processing), $::device_sample_rate Hz"
 
@@ -912,8 +924,8 @@ namespace eval ::engine {
                 $device $sample_rate $frames_per_buffer]]
 
             if {[dict get $response status] ne "ok"} {
-                puts stderr "Failed to restart audio: [dict get $response message]"
-                return false
+                cleanup
+                return [fail "Microphone '$::config(input_device)' did not restart: [dict get $response message]"]
             }
             puts "Audio stream restarted with device: $device"
         }

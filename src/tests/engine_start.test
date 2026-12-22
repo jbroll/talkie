@@ -24,13 +24,15 @@ proc run_app {config script} {
         set ::saved {}
         proc state_save {v} { lappend ::saved $v }
         proc config_save {args} {}
-        array set ::config {input_device none speech_engine whisper-ov
+        array set ::config {input_device "USB Mic (hw:1,0)" speech_engine whisper-ov
             whisperov_modelfile whisper-base.en-int8-ov vad_engine silero vad_device CPU @CONFIG@}
         array set ::config {sherpa_modelfile x vosk_modelfile x typing_delay_ms 5 confidence_threshold 0
             whisperov_device CPU}
-        set device_sample_rate 16000
-        set device_frames_per_buffer 400
-        set audio_chunk_seconds 0.025
+        proc mic {name {rate 16000}} { list [dict create name $name maxInputChannels 1 defaultSampleRate $rate] }
+        set mics [mic "USB Mic (hw:1,0)"]
+        namespace eval ::pa { proc list_devices {} { set ::mics } ; proc rescan {} { set ::mics $::connected } }
+        set connected $mics
+        ::audio::refresh_devices
         proc labels {} { lmap w [winfo children .w] {
             if {[winfo class $w] ne "Label" || [$w cget -text] ni {Idle Transcribing Loading}} continue
             $w cget -text } }
@@ -48,17 +50,22 @@ test silero-failure-shown "a Silero device that cannot load is shown and stops l
         wait_loaded
         puts "RESULT $started $::transcribing [labels] [regexp -all {ERROR: whisper-ov did not start: Silero VAD cannot start on NODEVICE} [$::final get 1.0 end]]"
         set ::transcribing 1
-        update
+        wait_loaded
         puts "RESULT $::transcribing [labels] [regexp -all {ERROR: whisper-ov did not start} [$::final get 1.0 end]] [lindex $::saved end]"
     }
-} -match glob -result "*RESULT true 0 Idle 1\nRESULT 0 Idle 2 0"
+} -match glob -result "*RESULT true 0 Idle 1\n*RESULT 0 Idle 2 0"
 
 # The audio worker is replaced, so no microphone is opened.
 set fake_audio {
     set ::engine::audio_worker_script {
         namespace eval ::audio::worker {
             proc init {args} {}
-            proc start_audio {args} { return {status ok} }
+            proc start_audio {device rate frames} {
+                puts "OPEN $device $rate"
+                if {[info exists ::broken]} { return {status error message unplugged} }
+                return {status ok}
+            }
+            proc stop_audio {} {}
             proc close {} {}
         }
     }
@@ -102,6 +109,49 @@ test change-during-load "a model chosen during a load replaces it, and listening
         puts "RESULT $::transcribing [labels] $::engine::load_label [::engine::running]"
     }]
 } -match glob -result "*RESULT Loading whisper-base.en-int8-ov*. Next: whisper-tiny.en-int8-ov. Listening*RESULT 1 Transcribing whisper-tiny.en-int8-ov 1*"
+
+test microphone-missing "a missing microphone is an error that keeps the setting, and Start tries again" -constraints tk -body {
+    run_app {vad_engine threshold} [string map [list @FAKE@ $fake_audio] {
+        @FAKE@
+        set ::mics [mic "Laptop Mic (hw:0,0)"]
+        set ::connected $::mics
+        ::audio::refresh_devices
+        ::engine::initialize 1
+        update
+        puts "RESULT [labels] $::engine_loading <$::config(input_device)> [regexp -all {'USB Mic \(hw:1,0\)' was not found} [$::final get 1.0 end]]"
+        lappend ::connected {*}[mic "USB Mic (hw:3,0)" 48000]
+        ::audio::start_transcription
+        wait_loaded
+        puts "RESULT [labels] $::transcribing <$::config(input_device)> [lindex $::saved end]"
+    }]
+} -match glob -result "*RESULT Idle 0 <USB Mic (hw:1,0)> 1\n*OPEN USB Mic (hw:3,0) 48000*RESULT Transcribing 1 <USB Mic (hw:1,0)> 1"
+
+test microphone-lost "a microphone that fails while listening is shown and stops listening" -constraints tk -body {
+    run_app {vad_engine threshold} [string map [list @FAKE@ $fake_audio] {
+        @FAKE@
+        ::engine::initialize 1
+        wait_loaded
+        ::worker::send audio {set ::broken 1}
+        ::audio::restart_audio_stream
+        update
+        puts "RESULT [labels] $::transcribing [::engine::running] [lindex $::saved end] [regexp -all {did not restart: unplugged} [$::final get 1.0 end]]"
+    }]
+} -match glob -result "*RESULT Idle 0 0 0 1"
+
+test microphone-rate "the recognizer restarts only for a microphone with another sample rate" -constraints tk -body {
+    run_app {vad_engine threshold} [string map [list @FAKE@ $fake_audio] {
+        @FAKE@
+        set ::mics [concat $::mics [mic Same] [mic Other 48000]]
+        ::engine::initialize 1
+        wait_loaded
+        set ::config(input_device) Same
+        puts "RESULT $::engine_loading $::transcribing"
+        set ::config(input_device) Other
+        puts "RESULT $::engine_loading"
+        wait_loaded
+        puts "RESULT [labels]"
+    }]
+} -match glob -result "*OPEN Same 16000*RESULT 0 1\n*RESULT 1\n*OPEN Other 48000*RESULT Transcribing"
 
 test quit-during-load "quitting does not wait for the model" -constraints tk -body {
     run_app {vad_engine threshold} {

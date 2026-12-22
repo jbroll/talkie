@@ -243,7 +243,7 @@ proc calibrate_audio_threshold {} {
         }
         lassign [::calibrate::pick_device $::config(input_device)] device rate
         if {$device eq ""} {
-            tk_messageBox -type ok -icon error -title Calibrate -message "No input device found."
+            tk_messageBox -type ok -icon error -title Calibrate -message "Microphone '$::config(input_device)' was not found."
             return
         }
         set frames [expr {int($rate * 0.025)}]

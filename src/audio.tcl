@@ -1,3 +1,5 @@
+source [file join [file dirname [info script]] input_device.tcl]
+
 proc ::tcl::mathfunc::clip {min val max} {
     expr {($val < $min) ? $min : (($val > $max) ? $max : $val)}
 }
@@ -37,7 +39,7 @@ namespace eval ::audio {
     }
 
     proc start_transcription {} {
-        if {$::engine_loading} { return [::engine::listen_when_ready 1] }
+        if {![::engine::running]} { return [::engine::start_when_ready] }
         ::engine::set_transcribing 1
         ::output::reset_textproc
 
@@ -69,50 +71,29 @@ namespace eval ::audio {
         ::engine::initialize [state_load]
     }
 
+    # Reopens the microphone. The recognizer is created for one sample rate, so a new rate restarts it too.
     proc restart_audio_stream {} {
-        # Hot-swap audio input device
+        set rate $::device_sample_rate
         refresh_devices
-        ::engine::restart_audio $::config(input_device) $::device_sample_rate $::device_frames_per_buffer
+        if {$::input_device ne "" && $::device_sample_rate == $rate
+                && ($::engine_loading || [::engine::running])} {
+            ::engine::restart_audio $::input_device $rate $::device_frames_per_buffer
+        } else {
+            ::engine::restart
+        }
     }
 
+    # Sets ::input_device to the configured microphone, or to "" when it is not there.
     proc refresh_devices {} {
-            set input_device ""
-            set input_devices {}
-            set device_info_map {}
-            set device_sample_rate 16000
-            set preferred $::config(input_device)
+        set devices [pa::list_devices]
+        set names [lmap d $devices { if {[dict get $d maxInputChannels] <= 0} continue; dict get $d name }]
+        catch {set ::input_devices $names}  ;# trace may reference dead widget
+        set device [match_input $::config(input_device) $devices]
+        set ::input_device [dict getdef $device name ""]
+        set ::device_sample_rate [dict getdef $device defaultSampleRate 16000]
 
-            # Build lookup table of device name -> info in single pass
-            foreach device [pa::list_devices] {
-                if {[dict exists $device maxInputChannels] && [dict get $device maxInputChannels] > 0} {
-                    set name [dict get $device name]
-                    set sample_rate [dict get $device defaultSampleRate]
-
-                    lappend input_devices $name
-                    dict set device_info_map $name $sample_rate
-
-                    if {$name eq $preferred || [string match "*$preferred*" $name]} {
-                        set input_device $name
-                        set device_sample_rate $sample_rate
-                    }
-                }
-            }
-
-            # Use first available device if preferred not found
-            if {$input_device eq "" && [llength $input_devices] > 0} {
-                set ::config(input_device) [lindex $input_devices 0]
-                set input_device $::config(input_device)
-                set device_sample_rate [dict get $device_info_map $input_device]
-            }
-
-            set ::input_device $input_device
-            catch {set ::input_devices $input_devices}  ;# trace may reference dead widget
-            set ::device_info_map $device_info_map
-            set ::device_sample_rate $device_sample_rate
-
-            # Calculate frames_per_buffer as ~25ms worth of frames (was 100ms)
-            # Smaller chunks = faster speech detection response
-            set ::audio_chunk_seconds 0.025
-            set ::device_frames_per_buffer [expr {int($device_sample_rate * $::audio_chunk_seconds)}]
+        # ~25ms of audio: smaller chunks give a faster response to speech
+        set ::audio_chunk_seconds 0.025
+        set ::device_frames_per_buffer [expr {int($::device_sample_rate * $::audio_chunk_seconds)}]
     }
 }

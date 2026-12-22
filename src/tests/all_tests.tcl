@@ -17,9 +17,5 @@ configure -testdir $script_dir
 # Run all test files
 set test_files [glob -nocomplain [file join $script_dir *.test]]
 
-# Run tests and cleanup
-runAllTests
-cleanupTests
-
-# Propagate failures to the shell (run-tests.sh and CI rely on this)
-exit [expr {$::tcltest::numTests(Failed) > 0 ? 1 : 0}]
+# cleanupTests clears the failure counts, so only this result tells the shell (run-tests.sh and CI rely on it)
+exit [runAllTests]

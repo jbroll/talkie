@@ -45,6 +45,7 @@ src/
 ├── engine.tcl          # Audio capture + speech processing workers, engine registry
 ├── stt.tcl             # Common stt:: engine dispatch (in-process critcl engines)
 ├── finalization.tcl    # engine::should_finalize (self-endpoint vs partial-stability)
+├── input_device.tcl    # Finds the configured microphone among PortAudio devices
 ├── audio.tcl           # Result display, transcription state, device enumeration
 ├── worker.tcl          # Reusable worker thread abstraction
 ├── output.tcl          # Post-processing (filters, textproc) + uinput typing
@@ -405,7 +406,7 @@ Verify the model directory in the config matches an actual directory under `mode
 The label shows `(not raised)`. The installed TkX is older than this Talkie and its activation request is one xfwm4 raises without focusing when focus follows the mouse. Rebuild it with `make -C ~/src/jbr.tcl/tkx install` and restart Talkie.
 
 ### Which engines can use the NPU?
-`sherpa-onnx` and `vosk` run on the CPU: the prebuilt sherpa-onnx library exposes CPU/CUDA/CoreML, not an Intel-NPU ASR path. `whisper-ov` can run on the NPU (`whisperov_device = NPU`). `whisper-cpp` runs on the CPU or a GPU. Silero VAD runs on the CPU or the NPU (`vad_device`). If the selected engine, model or device cannot start, Talkie shows the error in the window and stays Idle; it does not switch to another one.
+`sherpa-onnx` and `vosk` run on the CPU: the prebuilt sherpa-onnx library exposes CPU/CUDA/CoreML, not an Intel-NPU ASR path. `whisper-ov` can run on the NPU (`whisperov_device = NPU`). `whisper-cpp` runs on the CPU or a GPU. Silero VAD runs on the CPU or the NPU (`vad_device`). If the selected engine, model or device cannot start, Talkie shows the error in the window and stays Idle; it does not switch to another one. Press Start to try again.
 
 ## License
 

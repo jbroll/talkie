@@ -1,0 +1,41 @@
+#!/usr/bin/env tclsh
+# input_device.test - matching the configured microphone, and rescanning for new ones.
+
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+source [file join $here .. input_device.tcl]
+testConstraint pa [file isdirectory [file join $here .. pa lib pa]]
+
+set devices [lmap {name channels} {
+    sysdefault 2   {Webcam: USB (hw:2,0)} 1   {HDA (hw:0,0)} 2   {HDA (hw:0,6)} 2   HDMI 0   default 2
+} { dict create name $name maxInputChannels $channels }]
+
+foreach {name preferred expected} {
+    exact       default                default
+    renumbered  {Webcam: USB (hw:3,0)} {Webcam: USB (hw:2,0)}
+    subdevice   {HDA (hw:1,6)}         {HDA (hw:0,6)}
+    part        Webcam                 {Webcam: USB (hw:2,0)}
+    output      HDMI                   {}
+    missing     {Studio Mic (hw:2,0)}  {}
+    empty       {}                     {}
+    brackets    {[x]*}                 {}
+} {
+    test match-$name "microphone match: $name" -body {
+        dict getdef [::audio::match_input $preferred $devices] name ""
+    } -result $expected
+}
+
+# In a child process, because ALSA writes warnings to stderr, which tcltest reports as an error.
+test rescan "rescanning lists the same devices when none changed" -constraints pa -body {
+    exec [info nameofexecutable] << [string map [list @LIB@ [file join $here .. pa lib pa]] {
+        lappend auto_path @LIB@
+        package require pa
+        set before [pa::list_devices]
+        pa::rescan
+        puts [expr {[pa::list_devices] eq $before}]
+    }] 2>/dev/null
+} -result 1
+
+cleanupTests
