@@ -522,7 +522,7 @@ This approach:
 Talkie already has production critcl patterns:
 - `src/vosk/vosk.tcl` - Context structures, object commands, cleanup handlers
 - `src/pa/pa.tcl` - Ring buffers, event loop integration, non-blocking I/O
-- `src/sherpa-onnx/sherpa-onnx.tcl` (393 lines) - **Already links ONNX Runtime**
+- `src/sherpa/sherpa.tcl` - **Already links ONNX Runtime**
 
 ### Option 1: CTranslate2 via Critcl (Recommended)
 
@@ -564,7 +564,7 @@ extern "C" {
 
 ### Option 2: ONNX Runtime via Critcl
 
-Already proven in sherpa-onnx.tcl:
+Already proven in sherpa.tcl:
 
 ```tcl
 critcl::cheaders -I$onnx_home/include
@@ -610,7 +610,7 @@ gets $pos_pipe result
 - Post-processing: ~1ms
 - **Total: ~5ms end-to-end**
 
-### Build Pattern (following sherpa-onnx.tcl)
+### Build Pattern (following sherpa.tcl)
 
 ```tcl
 package require critcl 3.1

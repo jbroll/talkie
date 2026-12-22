@@ -22,35 +22,16 @@ Controls the output format and decoding strategy:
 
 ---
 
-### beam
+### beam and lattice_beam
 
-**Current setting:** Configurable, default `20`
+Talkie does not set these. Vosk reads them from the model's `conf/model.conf`. `vosk-model-en-us-0.22-lgraph` ships:
 
-Controls the beam search width during decoding. Beam search prunes unlikely hypotheses to speed up recognition.
+```
+--beam=13.0
+--lattice-beam=6.0
+```
 
-| Value | Effect |
-|-------|--------|
-| Lower (5-10) | Faster, may miss correct transcription if it's not in top hypotheses |
-| Medium (15-25) | Good balance of speed and accuracy |
-| Higher (30-50) | Slower, more thorough search, better for difficult audio |
-
-**Recommendation:** Start with 13-20. Only increase if you notice missing words in clear speech.
-
----
-
-### lattice_beam
-
-**Current setting:** Configurable, default `8`
-
-Controls pruning during lattice generation. The lattice is a graph of possible word sequences used for generating alternatives and confidence scores.
-
-| Value | Effect |
-|-------|--------|
-| Lower (2-5) | Faster lattice generation, less accurate confidence scores |
-| Medium (6-10) | Good balance |
-| Higher (12-20) | More accurate confidence, slower |
-
-**Relationship to beam:** `lattice_beam` should generally be less than or equal to `beam`. A common ratio is `lattice_beam ≈ beam * 0.4`.
+`--beam` is the width of the search during decoding. A lower value is faster and can drop the correct words. `--lattice-beam` prunes the lattice of word sequences used for confidence scores. A lower value is faster and gives less accurate scores.
 
 ---
 
@@ -157,13 +138,9 @@ This prevents the scheduler from placing compute-intensive threads on slower E-c
 
 **For faster recognition:**
 1. Use smaller model (`vosk-model-small-en-us-0.15`)
-2. Lower `beam` to 10-13
-3. Lower `lattice_beam` to 4-6
-4. Keep `alternatives` at 1 (not 0, unless you disable confidence filtering)
+2. Lower `--beam` and `--lattice-beam` in the model's `conf/model.conf`
+3. Keep `max_alternatives` at 1 (0 gives no confidence score)
 
 **For better accuracy:**
 1. Use larger model (`vosk-model-en-us-0.22-lgraph` or full)
-2. Increase `beam` to 25-35
-3. Increase `lattice_beam` to 10-15
-
-**Current defaults are balanced for real-time transcription with confidence filtering.**
+2. Raise `--beam` and `--lattice-beam` in `conf/model.conf`

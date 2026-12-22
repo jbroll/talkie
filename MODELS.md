@@ -87,7 +87,7 @@ LD_LIBRARY_PATH=... tclsh tools/precompile-whisper.tcl
 (`LD_LIBRARY_PATH` as in `src/talkie.sh`; pass a glob and/or device to limit
 it: `tclsh tools/precompile-whisper.tcl "*large*" NPU`.)
 
-One-time environment setup (the critcl binding links the pip wheels):
+One-time environment setup (the `ov` binding links the pip wheels):
 
 ```bash
 python3 -m venv ~/pkg/ov-genai-venv
@@ -95,7 +95,9 @@ python3 -m venv ~/pkg/ov-genai-venv
 # GenAI looks for the tokenizers extension beside its own lib:
 ln -s ../openvino_tokenizers/lib/libopenvino_tokenizers.so \
   ~/pkg/ov-genai-venv/lib/python3*/site-packages/openvino_genai/libopenvino_tokenizers.so
-cd src/genai && make
+# The wheels have no GenAI headers:
+git clone --depth 1 --branch 2026.4.1.0 https://github.com/openvinotoolkit/openvino.genai.git ~/pkg/openvino.genai-2026.4
+make -C src/ov
 ```
 
 ## Vosk

@@ -50,9 +50,7 @@ proc config_load {} {
         partial_stable_seconds     0.6
         vosk_modelfile             vosk-model-en-us-0.22-lgraph
         speech_engine              sherpa-onnx
-        vosk_lattice               5
         min_duration               0.30
-        sherpa_max_active_paths    4
         confidence_threshold       100
         sherpa_modelfile           sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8
         sherpa_num_threads         4
@@ -62,7 +60,6 @@ proc config_load {} {
         spike_suppression_seconds  0.3
         lookback_seconds           0.5
         audio_threshold            25.0
-        vosk_beam                  10
         input_device               default
         vad_engine                 threshold
         vad_device                 CPU

@@ -36,7 +36,7 @@ set ::mock_close_calls 0
 proc mock_stt {method args} {
     switch -- $method {
         process      { return [list partial $::mock_partial endpoint $::mock_endpoint] }
-        final-result { return [list text $::mock_final] }
+        final-result { return [list text $::mock_final confidence 100] }
         reset        { incr ::mock_reset_calls; return }
         close        { incr ::mock_close_calls; return }
     }
@@ -457,7 +457,7 @@ test short-segment-reset-error-logged "suppressed segment logs a recognizer rese
     proc reset_error_stt {method args} {
         switch -- $method {
             process      { return [list partial "" endpoint 0] }
-            final-result { return [list text "hello there"] }
+            final-result { return [list text "hello there" confidence 100] }
             reset        { error "reset boom" }
             close        { return }
         }
@@ -741,5 +741,40 @@ test update-ui-silero-not-ready "silero without a reading shows dashes" -setup {
     unset -nocomplain ::vad_meter
     array unset ::config
 } -result {VAD:    ---}
+
+# --- engines load on demand ------------------------------------------------
+
+set whisper_model [file normalize [file join $here ../../models/whisper-ov/whisper-base.en-int8-ov]]
+testConstraint whisperReady [expr {[file isdirectory $whisper_model]
+    && [file isdirectory [file join $here .. ov lib]]}]
+
+test whisper-without-other-engines "whisper-ov initializes with vosk and sherpa absent" -constraints whisperReady -setup {
+    set app [makeDirectory no-engines]
+    foreach path [glob -directory [file normalize [file join $here ..]] *] {
+        if {[file tail $path] ni {vosk sherpa}} { file link -symbolic [file join $app [file tail $path]] $path }
+    }
+} -body {
+    # A fresh interpreter, so no engine package is already loaded or findable.
+    set script [string map [list @MOCKS@ [list [file join $here mocks thread]] \
+        @APP@ [list $app] @MODEL@ [list $whisper_model]] {
+        lappend auto_path @MOCKS@
+        package require Thread
+        source [file join @APP@ engine.tcl]
+        eval $::engine::processing_worker_script
+        set r [::processing::worker::init main whisper-ov critcl @MODEL@ 16000 @APP@ {}]
+        puts [list [dict get [json::json2dict $r] status] \
+            [lsearch -all -inline -regexp [package names] {^(vosk|sherpa)$}]]
+    }]
+    exec [info nameofexecutable] << $script
+} -cleanup {
+    removeDirectory no-engines
+} -result {ok {}}
+
+test startup-loads-no-engine "talkie.tcl requires no engine package" -body {
+    set ch [open [file join $here .. talkie.tcl]]
+    set src [read $ch]
+    close $ch
+    regexp -all -inline -line {package require (?:vosk|sherpa|ov)\M} $src
+} -result {}
 
 cleanupTests

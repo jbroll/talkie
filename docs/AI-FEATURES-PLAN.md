@@ -186,7 +186,6 @@ Remove or archive:
 - `src/gec/ct2.tcl` — CTranslate2 T5 grammar bindings
 - `src/gec/grammar.tcl` — T5 grammar correction module
 - `gec_grammar` config key and all references
-- `src/sherpa-onnx/` — critcl bindings (coprocess wrapper in `src/engines/` sufficient if ever needed)
 - `sherpa` and `faster-whisper` engine entries from `engine_registry` if we want to fully commit to Vosk-only
 
 ---

@@ -52,13 +52,12 @@ src/
 ├── phrases.tcl         # Guide pane: free-form text with right-click Send to the last active window
 ├── feedback.tcl        # Feedback logging
 ├── vad_silero.tcl      # Silero VAD (OpenVINO, CPU/NPU) with resampling
-├── vosk.tcl            # Vosk engine helpers
 ├── pa/                 # PortAudio critcl bindings
 ├── audio/              # Audio energy calculation critcl bindings
+├── common/             # recognizer.h, the C++ layer shared by the speech bindings
 ├── vosk/               # Vosk critcl bindings
 ├── sherpa/             # sherpa-onnx critcl bindings (online + offline recognizers)
-├── genai/              # OpenVINO GenAI whisper-ov critcl bindings
-├── ov/                 # OpenVINO inference bindings (for Silero VAD)
+├── ov/                 # OpenVINO critcl bindings (whisper-ov and Silero VAD)
 ├── uinput/             # uinput critcl bindings
 └── tests/              # Test suite (tcltest)
 ```
@@ -106,7 +105,7 @@ Pipeline: Audio → Processing → Output   (Output also notifies Main for displ
 
 ### Engine abstraction
 
-The common contract lives in `src/stt.tcl` (`stt::` namespace): `create`, `process` → `{partial endpoint}`, `final` → `{text confidence}`, `reset`, `destroy`. Engines are declared in `engine_registry` (`engine.tcl`) with per-engine `endpointing` and `emits_partials`.
+The common contract lives in `src/stt.tcl` (`stt::` namespace): `create`, `process` → `{partial endpoint}`, `final` → `{text confidence}`, `reset`, `destroy`. Each engine's create command returns a recognizer handle, a Tcl command with `process <pcm>`, `final-result`, `reset` and `close`. `process` takes 16-bit mono PCM. `stt::process` and `stt::final` return the handle's dicts unchanged. An engine's package loads when the engine is selected, and `ov` also loads when Silero VAD is selected. Engines are declared in `engine_registry` (`engine.tcl`) with per-engine `endpointing` and `emits_partials`.
 
 The `sherpa-onnx` engine inspects the selected model directory (`sherpa::detect_kind`) and dispatches to the right recognizer:
 
@@ -136,17 +135,19 @@ Within `sherpa-onnx`, behavior is model-driven: the engine inspects the director
 - PortAudio
 - User must be a member of the `input` group for uinput access
 
-### For sherpa-onnx engines
-- sherpa-onnx C shared library + headers — install with `tools/install-sherpa-onnx-lib.sh <url>` (into `~/.local`)
+### Speech libraries
+The build needs all three.
+- sherpa-onnx C shared library and headers in `~/.local`, installed with `tools/install-sherpa-onnx-lib.sh <url>`
+- `libvosk.so` in `~/.local/lib` and `vosk_api.h` in `~/.local/include`, see [src/vosk/VOSK_LIBRARY_EXTRACTION.md](src/vosk/VOSK_LIBRARY_EXTRACTION.md)
+- OpenVINO 2026.4 in `~/pkg/ov-genai-venv` and the OpenVINO GenAI headers, see [MODELS.md](MODELS.md#whisper-ov-openvino-genai-in-process). whisper-ov and Silero VAD both use them.
 
-### For Silero VAD (optional)
-- OpenVINO (the `ov` critcl package); Intel NPU optional (falls back to CPU, then to energy threshold)
+An Intel NPU is optional. Silero VAD falls back to CPU, then to the energy threshold.
 
 ### Tcl Packages
 - Tk, Thread, json
 - jbr::unix, jbr::filewatch, jbr::pipe (used by textproc)
 - jbr::layout, jbr::layoutoption, jbr::layoutdialog, jbr::layoutoptmenu (the GUI)
-- pa, audio, uinput, vosk, sherpa, ov, genai (critcl)
+- pa, audio, uinput, vosk, sherpa, ov (critcl)
 - TkX (critcl, from `jbr.tcl`), optional. The guide pane uses it to find and raise the target window.
 
 ### Speech Engine Models
@@ -159,19 +160,20 @@ Place under the `models/` directory:
 
 ## Installation
 
-### 1. Build critcl Bindings
-```bash
-cd src
-make build
-```
-This compiles the PortAudio, audio, uinput, Vosk, sherpa, and OpenVINO critcl packages.
-
-### 2. Install the sherpa-onnx C library (for sherpa-onnx engines)
+### 1. Install the speech libraries
+Install the [speech libraries](#speech-libraries). For sherpa-onnx:
 ```bash
 # Find the latest linux-x64-shared release at
 # https://github.com/k2-fsa/sherpa-onnx/releases and pass its URL:
 tools/install-sherpa-onnx-lib.sh <sherpa-onnx-...-linux-x64-shared.tar.bz2 URL>
 ```
+
+### 2. Build critcl Bindings
+```bash
+cd src
+make build
+```
+This compiles the `pa`, `audio`, `uinput`, `ov`, `sherpa` and `vosk` packages.
 
 ### 3. Configure uinput Access
 ```bash
@@ -325,6 +327,7 @@ Talkie logs to `~/.config/talkie/feedback.jsonl` (JSON Lines) for analysis.
 ```bash
 cd src && make build       # all critcl packages
 cd src/sherpa && make test # sherpa binding tests (needs the C lib + models)
+tclsh src/vosk/tests/vosk.test   # Vosk binding tests (needs libvosk + model)
 cd src/tests && tclsh all_tests.tcl
 cd src/tests && ./run-tests.sh --no-npu   # same suite under its own Xvfb, so the Tk tests run headless
 ```
@@ -337,7 +340,12 @@ Work reaches `main` through `land <branch>` from org-hooks. This repo has no com
 2. Add a critcl package under `src/` and a `stt::create` branch in `src/stt.tcl`.
 
 ### Adding a sherpa-onnx model type
-Wire its config struct + a `create_offline_*_recognizer` command in `src/sherpa/sherpa.tcl`, add a `detect_kind` name marker + a `load_*_model` wrapper + a `load_auto` case in `src/sherpa/sherpa_procs.tcl`.
+In `src/sherpa/`:
+1. Add a `detect_kind` name marker in `sherpa_procs.tcl`.
+2. Add an entry to `sherpa::offline_files` in `sherpa_procs.tcl`: each config field, then its file patterns in order of preference.
+3. Add any new field to the `offline_fields` table in `sherpa.tcl`. A default goes in `SherpaCreateOfflineCmd`.
+
+`sherpa::load_auto` passes the files it finds to `sherpa::create_offline`.
 
 ### Adding Voice Commands
 Edit `talkie.map`:

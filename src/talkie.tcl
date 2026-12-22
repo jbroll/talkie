@@ -91,14 +91,6 @@ if {![info exists ::config(speech_engine)]} {
     set ::config(speech_engine) "sherpa-onnx"
 }
 
-# Load critcl engines at startup (only Vosk now)
-# Vosk - in-process critcl bindings
-lappend auto_path [file join $script_dir vosk lib vosk]
-package require vosk
-source [file join $script_dir vosk.tcl]
-
-# sherpa-onnx is loaded on demand by the processing worker.
-
 # Feedback logging (must load before output.tcl)
 source [file join $script_dir feedback.tcl]
 ::feedback::init
@@ -110,11 +102,6 @@ source [file join $script_dir audio.tcl]
 
 # Calibration math + mic capture (also used by tools/calibrate-vad.tcl)
 source [file join [file dirname $::script_dir] tools calibrate-vad.tcl]
-
-# Model paths - see CLAUDE.md "Vosk Model Data" section
-set models_dir [file join [file dirname $::script_dir] models vosk]
-set base_model_dir [file join $models_dir vosk-model-en-us-0.22-lgraph]  ;# Base model (reference)
-set custom_model_dir [file join $models_dir lm-test]                     ;# Custom model with domain words
 
 proc get_model_path {modelfile} {
     # Generic model path lookup - delegates to engine.tcl registry model_dir

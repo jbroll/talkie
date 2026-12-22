@@ -59,8 +59,6 @@ array set ::config {
     min_duration              0.30
     audio_threshold           25.0
     typing_delay_ms           5
-    vosk_beam                 10
-    vosk_lattice              5
     vosk_modelfile            vosk-model-en-us-0.22-lgraph
     sherpa_num_threads        4
     sherpa_modelfile          sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8
@@ -159,8 +157,6 @@ proc build_config_spec {} {
 
     # Engine-specific options
     if {$::config(speech_engine) eq "vosk"} {
-        lappend config_spec @ "Vosk Beam" @ :config(vosk_beam) -width 10 <--> config(vosk_beam) -from 0 -to 50 &
-        lappend config_spec @ "Lattice Beam" @ :config(vosk_lattice) -width 10 <--> config(vosk_lattice) -from 0 -to 20 &
         lappend config_spec @ "Model" x ? config(vosk_modelfile) -listvariable vosk_model_files &
     } elseif {$::config(speech_engine) eq "sherpa-onnx"} {
         lappend config_spec @ "Threads" @ :config(sherpa_num_threads) -width 10 <--> config(sherpa_num_threads) -from 1 -to 16 &

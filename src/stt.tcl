@@ -6,7 +6,6 @@
 #   final   -> dict {text <str> confidence <0-100>}
 #   reset   -> ok
 #   destroy -> {}
-package require json
 
 namespace eval ::stt {}
 
@@ -55,43 +54,13 @@ proc ::stt::create {engine_name model_path rate {cfg {}}} {
     }
 }
 
-# Normalize a process result to dict {partial <s> endpoint 0|1}.
-# sherpa-onnx returns a native Tcl dict (has an 'endpoint' key); vosk returns JSON.
-proc ::stt::_normalize_partial {raw} {
-    if {![catch {dict exists $raw endpoint} has] && $has} {
-        return [list partial [expr {[dict exists $raw partial] ? [dict get $raw partial] : ""}] \
-                     endpoint [dict get $raw endpoint]]
-    }
-    set d [json::json2dict $raw]
-    return [list partial  [expr {[dict exists $d partial]  ? [dict get $d partial]  : ""}] \
-                 endpoint [expr {[dict exists $d endpoint] ? [dict get $d endpoint] : 0}]]
-}
-
 proc ::stt::process {handle chunk} {
-    return [::stt::_normalize_partial [$handle process $chunk]]
+    return [$handle process $chunk]
 }
 
-# Finalize the utterance. Returns dict {text <s> confidence <0-100>}.
-# Confidence is utterance-level: vosk (alternatives mode) reports it directly;
-# engines without a confidence (sherpa-onnx) return 100 (never filtered).
+# Confidence is utterance-level; engines without one report 100 (never filtered).
 proc ::stt::final {handle} {
-    set raw [$handle final-result]
-    # sherpa-onnx returns a native Tcl dict {text ...}; no confidence.
-    if {![catch {dict exists $raw text} has] && $has} {
-        return [list text [dict get $raw text] confidence 100]
-    }
-    # vosk returns JSON.
-    set d [json::json2dict $raw]
-    if {[dict exists $d alternatives]} {
-        set alt [lindex [dict get $d alternatives] 0]
-        set text [expr {[dict exists $alt text] ? [dict get $alt text] : ""}]
-        set conf [expr {[dict exists $alt confidence] ? [dict get $alt confidence] : 100}]
-    } else {
-        set text [expr {[dict exists $d text] ? [dict get $d text] : ""}]
-        set conf 100
-    }
-    if {$conf <= 1.0} { set conf [expr {$conf * 100}] }
-    return [list text $text confidence $conf]
+    return [$handle final-result]
 }
 
 proc ::stt::reset {handle} {

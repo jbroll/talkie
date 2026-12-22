@@ -2,6 +2,8 @@
 
 This document describes building OpenVINO with NPU support using the PLUGIN compiler architecture, which separates the MLIR compiler from the NPU driver. The verified driver target is linux-npu-driver **v1.39.1** (Level Zero **1.34.0**).
 
+Talkie no longer uses `~/pkg/openvino-src`. It takes OpenVINO 2026.4 from `~/pkg/ov-genai-venv` and needs only the NPU driver libraries from this guide.
+
 ## Architecture Overview
 
 ```

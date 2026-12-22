@@ -76,6 +76,28 @@ test dead-knobs-absent "removed knobs have no defaults" -setup {
     list [info exists ::config(speech_min_multiplier)] [info exists ::config(speech_max_multiplier)] [info exists ::config(speech_floor_percentile)] [info exists ::config(max_confidence_penalty)]
 } -result {0 0 0 0}
 
+test removed-keys "removed settings have no defaults and a config that has them loads" -setup {
+    set ::_rk_saved $::env(XDG_CONFIG_HOME)
+    set ::env(XDG_CONFIG_HOME) [file join /tmp/opencode talkie-removed-keys-test]
+    file mkdir $::env(XDG_CONFIG_HOME)
+    file delete [config_file]
+} -body {
+    set keys {vosk_beam vosk_lattice sherpa_max_active_paths}
+    array unset ::config
+    config_load
+    set defaulted [lmap k $keys {info exists ::config($k)}]
+    set ch [open [config_file] w]
+    puts $ch {{"vosk_beam": 20, "vosk_lattice": 8, "sherpa_max_active_paths": 4, "silence_seconds": 0.7}}
+    close $ch
+    array unset ::config
+    config_load
+    list $defaulted $::config(silence_seconds)
+} -cleanup {
+    set ::env(XDG_CONFIG_HOME) $::_rk_saved
+    file delete -force [file join /tmp/opencode talkie-removed-keys-test]
+    unset ::_rk_saved
+} -result {{0 0 0} 0.7}
+
 test ov-cache-default "ov_cache_dir defaults to an absolute cache path" -setup {
     set ::_xc_saved $::env(XDG_CACHE_HOME)
     set ::env(XDG_CACHE_HOME) [file join /tmp/opencode talkie-cache-default]

@@ -26,6 +26,14 @@ proc read_pcm {path} {
     return [string range $d 44 end]
 }
 
+test final-passes-confidence {stt::final returns the handle's confidence unchanged} -setup {
+    proc handle {method} { return {text hello confidence 42.5} }
+} -body {
+    stt::final handle
+} -cleanup {
+    rename handle {}
+} -result {text hello confidence 42.5}
+
 test create-process-shape {stt::process returns {partial, endpoint} for sherpa-onnx} -constraints sherpaReady -body {
     set h [stt::create sherpa-onnx $model_dir 16000]
     set pcm [read_pcm [file join $model_dir test_wavs 0.wav]]

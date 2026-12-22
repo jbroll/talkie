@@ -12,8 +12,10 @@ Talkie is a modular speech-to-text application for Linux. See [README.md](README
 - `src/engine.tcl` - Audio + Processing workers (PortAudio capture, VAD, STT)
 - `src/stt.tcl` - Common `stt::` engine dispatch (in-process critcl engines)
 - `src/finalization.tcl` - `engine::should_finalize` (self-endpoint vs partial-stability)
-- `src/sherpa/` - sherpa-onnx critcl binding (streaming Zipformer)
-- `src/genai/` - OpenVINO GenAI whisper-ov critcl binding (CPU/NPU)
+- `src/common/recognizer.h` - C++ recognizer handle layer shared by the three speech bindings
+- `src/vosk/` - Vosk critcl binding
+- `src/sherpa/` - sherpa-onnx critcl binding (streaming and offline)
+- `src/ov/` - OpenVINO 2026.4 critcl binding: whisper-ov (GenAI, CPU/NPU) and Silero VAD
 - `src/output.tcl` - Post-processing (filters, textproc) + uinput typing
 - `src/audio.tcl` - Result display, transcription state, device enumeration
 - `src/worker.tcl` - Reusable worker thread abstraction
@@ -33,10 +35,10 @@ Talkie is a modular speech-to-text application for Linux. See [README.md](README
 > the punct/cap and homophone stages no longer run. Engines emit their own text.
 
 ### Engine abstraction
-- Common contract in `src/stt.tcl` (`stt::` namespace): `create`, `process`→`{partial endpoint}`, `final`→`{text confidence}`, `reset`, `destroy`. All engines are in-process (critcl).
+- Common contract in `src/stt.tcl` (`stt::` namespace): `create`, `process`→`{partial endpoint}`, `final`→`{text confidence}`, `reset`, `destroy`. All engines are in-process (critcl). Handles return these dicts themselves, and each engine package loads only when selected.
 - Registry (`engine.tcl`) declares per-engine `endpointing` (`self`|`external`) and `emits_partials`.
 - End-of-utterance: `self`-endpoint engines (sherpa-onnx) finalize on the recognizer's `endpoint`; `external` engines use `engine::should_finalize` (energy-silence OR partial-stability) in `src/finalization.tcl`.
-- Engines: `vosk` (critcl), `sherpa-onnx` (critcl, `src/sherpa/`), `whisper-ov` (critcl, `src/genai/`, OpenVINO GenAI, CPU/NPU) — all in-process.
+- Engines: `vosk` (critcl), `sherpa-onnx` (critcl, `src/sherpa/`), `whisper-ov` (critcl, `src/ov/`, OpenVINO GenAI, CPU/NPU) — all in-process.
 - `sherpa-onnx` auto-detects the model kind from the model dir (`sherpa::detect_kind`): streaming Zipformer (online, self-endpoint) / offline transducer (Parakeet TDT) / offline CTC (Parakeet CTC, NeMo). All sherpa models live under `models/sherpa-onnx/`. The old Python `sherpa` coprocess was removed.
 
 ### State Management
@@ -70,7 +72,7 @@ Talkie is a modular speech-to-text application for Linux. See [README.md](README
 ```bash
 cd src
 make build          # Build all critcl packages
-./talkie.sh         # Run application (sets up OpenVINO paths)
+./talkie.sh         # Run application (sets up NPU driver paths)
 cd tests && ./run-tests.sh --no-npu   # Full suite under its own Xvfb
 ```
 
