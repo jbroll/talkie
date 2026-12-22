@@ -27,6 +27,12 @@ proc feed {pcm} {
     dict get $r partial
 }
 
+# Runs script in a child, because libvosk prints its errors to stderr. Returns stdout and stderr.
+proc in_child {script} {
+    set setup "lappend auto_path [list [file join $::here .. lib]]\npackage require vosk\n"
+    exec [interpreter] << $setup$script 2>@1
+}
+
 proc rss_mb {} {
     set fp [open /proc/self/status]
     try { regexp {VmRSS:\s+(\d+)} [read $fp] -> kb } finally { close $fp }
@@ -40,6 +46,7 @@ foreach {name json key expected} {
     plain-text       {{"text" : "just text"}}                                              confidence 100.0
     partial          {{"partial" : "hel"}}                                                 partial    hel
     escapes          {{"text" : "a \"b\" \\ \u00e9"}}                                      text       "a \"b\" \\ \u00e9"
+    surrogate-pair   {{"text" : "\ud83d\ude00 a\/b"}}                                      text       "\U1F600 a/b"
     raw-utf8         "{\"text\" : \"caf\u00e9\"}"                                          text       "caf\u00e9"
     key-as-value     {{"alternatives" : [{"text" : "confidence", "confidence" : 5.5}]}}    confidence 5.5
 } {
@@ -53,7 +60,6 @@ test parse-keys {parse_result fills in the keys the JSON lacks} -body {
 } -result {partial {} text {} confidence 100.0}
 
 foreach {name options expected} [list \
-    bad-model-dir  {-path /no/such/model}          */no/such/model* \
     no-path        {-rate 16000}                   *-path* \
     bad-rate       [list -path $model_dir -rate 0] *-rate* \
     unknown-option {-bogus 1}                      *-bogus* \
@@ -62,6 +68,29 @@ foreach {name options expected} [list \
         vosk::create {*}$options
     } -returnCodes error -match glob -result $expected
 }
+
+test bad-model-dir {the error names the path} -body {
+    in_child {puts "caught [catch {vosk::create -path /no/such/model} err] $err"}
+} -match glob -result "*caught 1 *Vosk model /no/such/model*"
+
+# Forbidding the resampling makes the first process call throw inside Vosk.
+test engine-exception {an exception inside Vosk is an error from process} -constraints voskReady -setup {
+    set dir [makeDirectory no-resampling]
+    foreach entry [glob -tails -directory $model_dir *] {
+        if {$entry ne "conf"} { file link -symbolic [file join $dir $entry] [file join $model_dir $entry] }
+    }
+    file copy [file join $model_dir conf] $dir
+    set fp [open [file join $dir conf mfcc.conf] a]
+    puts $fp "\n--allow-upsample=false"
+    close $fp
+} -body {
+    in_child [format {
+        set rec [vosk::create -path %s -rate 8000]
+        puts "caught [catch {$rec process [string repeat \0 8820]} err] $err"
+    } [list $dir]]
+} -cleanup {
+    removeDirectory no-resampling
+} -match glob -result "*caught 1 Vosk failed to process audio*"
 
 # Loading the model takes seconds, so the handle tests share one recognizer.
 if {[testConstraint voskReady]} { set rec [vosk::create -path $model_dir -rate 44100.0] }
@@ -81,8 +110,18 @@ test internal-endpoint-kept {text Vosk finished inside process stays in partials
     set final [$rec final-result]
     list [string match "hi there*sample voice recording*" $partial] [string equal $idle $partial] \
         [string match "hi there*sample voice recording*" [dict get $final text]] \
-        [expr {[dict get $final confidence] > 500}] [$rec final-result]
-} -result {1 1 1 1 {text {} confidence 100}}
+        [$rec final-result]
+} -result {1 1 1 {text {} confidence 100}}
+
+# Alone, the 3 s opening scores about 450 and the clip about 925.
+test highest-confidence {the final confidence is the highest of the joined parts} -constraints voskReady -body {
+    set opening [string range $clip 0 [expr {3 * 44100 * 2 - 1}]]
+    set silence [string repeat \0 [expr {3 * 44100 * 2}]]
+    feed $opening$silence$clip_and_silence$opening
+    set final [$rec final-result]
+    list [string match "*sample voice recording*quick brown fox*sample voice recording*" [dict get $final text]] \
+        [expr {[dict get $final confidence] > 700 && [dict get $final confidence] < 1100}]
+} -result {1 1}
 
 test reset-clears {reset drops the kept text} -constraints voskReady -body {
     feed $clip_and_silence

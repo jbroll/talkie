@@ -12,6 +12,7 @@ namespace eval vosk {}
 critcl::ccode {
 #include <tcl.h>
 #include <vosk_api.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <algorithm>
 #include <memory>
@@ -36,8 +37,11 @@ static std::string json_string(const char *json, const char *key) {
     while (*p && *p != '"') {
         if (*p != '\\') { out += *p++; continue; }
         char utf[8];
-        int used;
-        out.append(utf, Tcl_UtfBackslash(p, &used, utf));  /* JSON escapes are a subset of Tcl's */
+        int used = 12;
+        unsigned high, low;
+        bool pair = sscanf(p, "\\u%4x\\u%4x", &high, &low) == 2 && high >> 10 == 0x36 && low >> 10 == 0x37;
+        out.append(utf, pair ? Tcl_UniCharToUtf(0x10000 + ((high & 0x3FF) << 10) + (low & 0x3FF), utf)
+                             : Tcl_UtfBackslash(p, &used, utf));  /* handles JSON's other escapes */
         p += used;
     }
     return out;
@@ -66,7 +70,9 @@ public:
     }
 
     void process(const short *pcm, int n, std::string &partial, bool &) override {
-        if (n > 0 && vosk_recognizer_accept_waveform_s(recognizer_.get(), pcm, n)) keep_final();
+        int ended = n > 0 ? vosk_recognizer_accept_waveform_s(recognizer_.get(), pcm, n) : 0;
+        if (ended < 0) throw std::runtime_error("Vosk failed to process audio");
+        if (ended) keep_final();
         partial = joined(VoskResult(vosk_recognizer_partial_result(recognizer_.get())).partial);
     }
 
