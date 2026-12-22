@@ -3,7 +3,7 @@
 # NPU became usable in-process once the Intel NPU driver reached 1.39.1 with
 # the compiler .so files next to libze_intel_npu.so
 # (docs/npu-matrix-2026-11-28.md), so stt::create must pass the configured
-# device through unchanged. genai is stubbed here so no real model load
+# device through unchanged. ov::create_whisper is stubbed here so no real model load
 # happens.
 
 package require tcltest
@@ -11,23 +11,23 @@ namespace import ::tcltest::*
 
 set here [file dirname [file normalize [info script]]]
 lappend auto_path [file join $::env(HOME) .local lib tcllib2.0]
-lappend auto_path [file join $here .. genai lib]
+lappend auto_path [file join $here .. ov lib]
 source [file join $here .. stt.tcl]
 
-testConstraint genai [expr {![catch {package require genai}]}]
+testConstraint ov [expr {![catch {package require ov}]}]
 
-proc install_genai_stub {} {
+proc install_whisper_stub {} {
     set ::guard_args {}
-    rename genai::create_whisper genai::_real_create_whisper
-    proc genai::create_whisper {args} {
+    rename ov::create_whisper ov::_real_create_whisper
+    proc ov::create_whisper {args} {
         set ::guard_args $args
         return guard_handle
     }
 }
 
-proc remove_genai_stub {} {
-    rename genai::create_whisper {}
-    rename genai::_real_create_whisper genai::create_whisper
+proc remove_whisper_stub {} {
+    rename ov::create_whisper {}
+    rename ov::_real_create_whisper ov::create_whisper
 }
 
 proc capture_stderr {script} {
@@ -46,58 +46,58 @@ proc capture_stderr {script} {
     return [list $rc $res $::guard_stderr]
 }
 
-test whisperov-npu-passthrough "NPU config reaches genai as NPU" -constraints genai -setup {
-    install_genai_stub
+test whisperov-npu-passthrough "NPU config reaches ov as NPU" -constraints ov -setup {
+    install_whisper_stub
 } -body {
     set r [capture_stderr {::stt::create whisper-ov /nonexistent/model 16000 {whisperov_device NPU}}]
     list [lindex $r 0] [lindex $r 1] [dict get $::guard_args -device] [lindex $r 2]
 } -result {0 guard_handle NPU {}} -cleanup {
-    remove_genai_stub
+    remove_whisper_stub
 }
 
-test whisperov-npu-lowercase "lowercase npu passes through unchanged" -constraints genai -setup {
-    install_genai_stub
+test whisperov-npu-lowercase "lowercase npu passes through unchanged" -constraints ov -setup {
+    install_whisper_stub
 } -body {
     set r [capture_stderr {::stt::create whisper-ov /nonexistent/model 16000 {whisperov_device npu}}]
     list [lindex $r 0] [dict get $::guard_args -device] [lindex $r 2]
 } -result {0 npu {}} -cleanup {
-    remove_genai_stub
+    remove_whisper_stub
 }
 
-test whisperov-hetero-npu "HETERO:NPU,CPU passes through unchanged" -constraints genai -setup {
-    install_genai_stub
+test whisperov-hetero-npu "HETERO:NPU,CPU passes through unchanged" -constraints ov -setup {
+    install_whisper_stub
 } -body {
     set r [capture_stderr {::stt::create whisper-ov /nonexistent/model 16000 {whisperov_device HETERO:NPU,CPU}}]
     list [dict get $::guard_args -device] [lindex $r 2]
 } -result {HETERO:NPU,CPU {}} -cleanup {
-    remove_genai_stub
+    remove_whisper_stub
 }
 
-test whisperov-cpu-untouched "CPU config passes through" -constraints genai -setup {
-    install_genai_stub
+test whisperov-cpu-untouched "CPU config passes through" -constraints ov -setup {
+    install_whisper_stub
 } -body {
     set r [capture_stderr {::stt::create whisper-ov /nonexistent/model 16000 {whisperov_device CPU}}]
     list [dict get $::guard_args -device] [lindex $r 2]
 } -result {CPU {}} -cleanup {
-    remove_genai_stub
+    remove_whisper_stub
 }
 
-test whisperov-empty-device-cpu "empty config device uses CPU" -constraints genai -setup {
-    install_genai_stub
+test whisperov-empty-device-cpu "empty config device uses CPU" -constraints ov -setup {
+    install_whisper_stub
 } -body {
     set r [capture_stderr {::stt::create whisper-ov /nonexistent/model 16000 {whisperov_device ""}}]
     list [dict get $::guard_args -device] [lindex $r 2]
 } -result {CPU {}} -cleanup {
-    remove_genai_stub
+    remove_whisper_stub
 }
 
-test whisperov-missing-device-cpu "no device key uses CPU" -constraints genai -setup {
-    install_genai_stub
+test whisperov-missing-device-cpu "no device key uses CPU" -constraints ov -setup {
+    install_whisper_stub
 } -body {
     set r [capture_stderr {::stt::create whisper-ov /nonexistent/model 16000 {}}]
     list [dict get $::guard_args -device] [lindex $r 2]
 } -result {CPU {}} -cleanup {
-    remove_genai_stub
+    remove_whisper_stub
 }
 
 cleanupTests

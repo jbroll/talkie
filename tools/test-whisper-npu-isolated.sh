@@ -29,9 +29,9 @@ echo "model: $MODEL"
 
 probe() {
     ROOT="$ROOT" MODEL="$MODEL" DEVICE="$1" "$TCLSH" <<'EOF'
-lappend auto_path [file join $::env(ROOT) src genai lib]
-package require genai
-if {[catch {genai::create_whisper -path $::env(MODEL) -rate 16000 -device $::env(DEVICE)} h]} {
+lappend auto_path [file join $::env(ROOT) src ov lib]
+package require ov
+if {[catch {ov::create_whisper -path $::env(MODEL) -rate 16000 -device $::env(DEVICE)} h]} {
     puts "FAIL $::env(DEVICE): $h"
     exit 1
 }

@@ -33,7 +33,7 @@ proc ::stt::create {engine_name model_path rate {cfg {}}} {
             return [sherpa::load_auto -path $model_path {*}$opts]
         }
         whisper-ov {
-            package require genai
+            package require ov
             # Batch offline model: no partials, endpointing is external (VAD).
             set opts [list -rate $rate -language en -task transcribe]
             set device CPU
@@ -51,7 +51,7 @@ proc ::stt::create {engine_name model_path rate {cfg {}}} {
                 file mkdir $cache
                 lappend opts -cache_dir $cache
             }
-            return [genai::create_whisper -path $model_path {*}$opts]
+            return [ov::create_whisper -path $model_path {*}$opts]
         }
         default { error "::stt::create: unknown engine $engine_name" }
     }

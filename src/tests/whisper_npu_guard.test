@@ -1,4 +1,4 @@
-# genai_npu_guard.test - whisper-ov CPU guard + NPU crash isolation.
+# whisper_npu_guard.test - whisper-ov CPU guard + NPU crash isolation.
 # The NPU path can segfault inside the Intel NPU driver, so it is only
 # exercised in a child process by tools/test-whisper-npu-isolated.sh.
 
@@ -6,9 +6,9 @@ package require tcltest
 namespace import ::tcltest::*
 
 set here [file dirname [file normalize [info script]]]
-lappend auto_path [file join $here .. genai lib]
+lappend auto_path [file join $here .. ov lib]
 
-package require genai
+package require ov
 
 set model_dir [file normalize [file join $here .. .. models whisper-ov whisper-large-v3-turbo-int8-ov]]
 set probe [file normalize [file join $here .. .. tools test-whisper-npu-isolated.sh]]
@@ -16,13 +16,13 @@ set probe [file normalize [file join $here .. .. tools test-whisper-npu-isolated
 testConstraint whisperReady [file isdirectory $model_dir]
 
 test whisper-cpu-guard "whisper CPU creates without crashing" -constraints whisperReady -body {
-    set h [genai::create_whisper -path $model_dir -rate 16000 -device CPU]
+    set h [ov::create_whisper -path $model_dir -rate 16000 -device CPU]
     $h close
     set ok 1
 } -result 1
 
 test whisper-empty-device-defaults-cpu "empty -device uses the CPU default" -constraints whisperReady -body {
-    set h [genai::create_whisper -path $model_dir -rate 16000 -device ""]
+    set h [ov::create_whisper -path $model_dir -rate 16000 -device ""]
     $h close
     set ok 1
 } -result 1

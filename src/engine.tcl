@@ -207,7 +207,6 @@ namespace eval ::engine {
                 }
                 lappend ::auto_path [file join $script_dir vosk lib vosk]
                 lappend ::auto_path [file join $script_dir sherpa lib sherpa]
-                lappend ::auto_path [file join $script_dir genai lib genai]
                 lappend ::auto_path [file join $script_dir audio lib audio]
                 lappend ::auto_path [file join $script_dir ov lib ov]
 

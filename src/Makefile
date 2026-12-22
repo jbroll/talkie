@@ -10,6 +10,7 @@ build:
 	$(MAKE) -C audio
 	$(MAKE) -C uinput
 	$(MAKE) -C ov
+	$(MAKE) -C sherpa
 
 clean:
 	$(MAKE) -C pa clean
@@ -17,6 +18,7 @@ clean:
 	$(MAKE) -C audio clean
 	$(MAKE) -C uinput clean
 	$(MAKE) -C ov clean
+	$(MAKE) -C sherpa clean
 
 run: build
 	./talkie.tcl

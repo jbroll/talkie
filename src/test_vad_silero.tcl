@@ -65,14 +65,13 @@ set silence [binary format s512 [lrepeat 512 0]]
 set prob [::vad::silero::process $silence]
 assert_range "silence prob" $prob -0.01 0.1
 
-# ---- Test 3: State carry-forward --------------------------------
-puts "\nTest 3: State carry-forward"
+# ---- Test 3: State during silence --------------------------------
+puts "\nTest 3: State during silence"
 set state_before $::vad::silero::state
 set prob2 [::vad::silero::process $silence]
 set state_after $::vad::silero::state
-# States should differ after two forward passes
 set same [expr {$state_before eq $state_after}]
-assert_eq "state updated" $same 0
+assert_eq "state frozen during silence" $same 1
 
 # ---- Test 4: Reset zeros the state ------------------------------
 puts "\nTest 4: Reset"

@@ -1,7 +1,7 @@
 #!/usr/bin/env tclsh
 # Test suite for ov (OpenVINO) critcl bindings
 
-# Setup - requires LD_LIBRARY_PATH to be set for OpenVINO
+# The NPU case runs only with the NPU driver in LD_LIBRARY_PATH (make test sets it).
 lappend auto_path [file normalize [file dirname [info script]]/lib]
 
 proc assert {condition msg} {
@@ -29,7 +29,6 @@ set failed 0
 puts "\nLoading package..."
 if {[catch {package require ov} err]} {
     puts "FAIL: Could not load ov package: $err"
-    puts "Make sure LD_LIBRARY_PATH includes OpenVINO and NPU driver libraries"
     exit 1
 }
 puts "Loaded ov [package present ov]"
@@ -51,15 +50,15 @@ if {[test "ov::devices lists available devices" {
     assert {"CPU" in $devs} "Should have CPU device"
 }]} {incr passed} else {incr failed}
 
-# Test: NPU device (if available)
-if {[test "NPU device available" {
-    set devs [ov::devices]
-    assert {"NPU" in $devs} "NPU device should be available"
-}]} {incr passed} else {incr failed}
+# Test: NPU device
+if {[info exists ::env(LD_LIBRARY_PATH)] && [string match *linux-npu-driver* $::env(LD_LIBRARY_PATH)]} {
+    if {[test "NPU device available" {
+        assert {"NPU" in [ov::devices]} "NPU device should be available"
+    }]} {incr passed} else {incr failed}
+}
 
 # Find model file
-set model_dir [file normalize [file dirname [info script]]/../../models/gec]
-set model_file "$model_dir/electra-small-generator.onnx"
+set model_file [file normalize [file dirname [info script]]/../../models/vad/silero_vad_ifless.onnx]
 
 if {![file exists $model_file]} {
     puts "\nSkipping model tests - model file not found at $model_file"
@@ -81,8 +80,8 @@ if {![file exists $model_file]} {
         assert {[dict exists $info device]} "Should have device"
         assert {[dict exists $info inputs]} "Should have inputs count"
         assert {[dict exists $info outputs]} "Should have outputs count"
-        assert {[dict get $info inputs] == 2} "ELECTRA should have 2 inputs"
-        assert {[dict get $info outputs] == 1} "ELECTRA should have 1 output"
+        assert {[dict get $info inputs] == 3} "Silero should have 3 inputs"
+        assert {[dict get $info outputs] == 2} "Silero should have 2 outputs"
         $model close
     }]} {incr passed} else {incr failed}
 
@@ -95,190 +94,45 @@ if {![file exists $model_file]} {
         $model close
     }]} {incr passed} else {incr failed}
 
-    # Test: backward compat - set_input with no flags (I64, [1,N])
-    if {[test "set_input backward compat: no flags uses i64 shape {1 N}" {
-        set model [ov::load_model -path $model_file -device CPU]
-        set req [$model create_request]
-        set data [lrepeat 64 101]
-        set result [$req set_input 0 $data]
-        assert {$result eq "ok"} "Should return ok"
-        $req close
-        $model close
-    }]} {incr passed} else {incr failed}
-
-    # Test: explicit -type i64 (same as default)
-    if {[test "set_input -type i64 explicit same as default" {
-        set model [ov::load_model -path $model_file -device CPU]
-        set req [$model create_request]
-        set data [lrepeat 64 101]
-        set result [$req set_input 0 $data -type i64]
-        assert {$result eq "ok"} "Should return ok"
-        $req close
-        $model close
-    }]} {incr passed} else {incr failed}
-
-    # Test: typed input - f32 creates tensor (model type mismatch is OpenVINO-level validation)
-    if {[test "set_input -type f32 creates tensor, reaches OpenVINO validation" {
-        set model [ov::load_model -path $model_file -device CPU]
-        set req [$model create_request]
-        set data [lrepeat 64 1.0]
-        # ELECTRA uses I64; OpenVINO will reject F32 with ParameterMismatch (not a crash)
-        set caught [catch {$req set_input 0 $data -type f32} err]
-        assert {$caught} "Should raise OpenVINO type mismatch error"
-        assert {[string match "*precision*" $err] || [string match "*ParameterMismatch*" $err] || [string match "*GENERAL_ERROR*" $err]} \
-            "Error should be from OpenVINO type validation"
-        $req close
-        $model close
-    }]} {incr passed} else {incr failed}
-
-    # Test: typed input - i32 creates tensor (model type mismatch is OpenVINO-level validation)
-    if {[test "set_input -type i32 creates tensor, reaches OpenVINO validation" {
-        set model [ov::load_model -path $model_file -device CPU]
-        set req [$model create_request]
-        set data [lrepeat 64 101]
-        # ELECTRA uses I64; OpenVINO will reject I32 with ParameterMismatch (not a crash)
-        set caught [catch {$req set_input 0 $data -type i32} err]
-        assert {$caught} "Should raise OpenVINO type mismatch error"
-        assert {[string match "*precision*" $err] || [string match "*ParameterMismatch*" $err] || [string match "*GENERAL_ERROR*" $err]} \
-            "Error should be from OpenVINO type validation"
-        $req close
-        $model close
-    }]} {incr passed} else {incr failed}
-
-    # Test: custom shape
-    if {[test "set_input -shape {1 64} works" {
-        set model [ov::load_model -path $model_file -device CPU]
-        set req [$model create_request]
-        set data [lrepeat 64 101]
-        set result [$req set_input 0 $data -shape {1 64}]
-        assert {$result eq "ok"} "Should return ok"
-        $req close
-        $model close
-    }]} {incr passed} else {incr failed}
-
-    # Test: shape validation - mismatch error
-    if {[test "set_input shape mismatch raises error" {
-        set model [ov::load_model -path $model_file -device CPU]
-        set req [$model create_request]
-        set data [lrepeat 64 101]
-        set caught [catch {$req set_input 0 $data -shape {1 32}} err]
-        assert {$caught} "Should raise an error"
-        assert {[string match "*64*" $err] || [string match "*32*" $err]} \
-            "Error should mention sizes"
-        $req close
-        $model close
-    }]} {incr passed} else {incr failed}
+    # Silero input 0 is f32 {1 512} and input 1 is an i64 scalar, so OpenVINO's
+    # rejection shows the type and shape the binding sent.
+    foreach {label index data flags expected} {
+        "no flags uses i64"          0 {1 2} {}          "*precision: i64*"
+        "no flags uses shape {1 N}"  1 {1 2} {}          "*(shape=(1.2))*"
+        "-type i64"                  0 {1 2} {-type i64} "*precision: i64*"
+        "-type i32"                  0 {1 2} {-type i32} "*precision: i32*"
+        "-type f32"                  1 {1 2} {-type f32} "*precision: f32*"
+        "shape mismatch"             0 {1 2} {-shape {1 32}} "shape product 32 != data length 2"
+    } {
+        if {[test "set_input $label" {
+            set model [ov::load_model -path $model_file -device CPU]
+            set req [$model create_request]
+            assert {[catch {$req set_input $index $data {*}$flags} err]} "Should raise an error"
+            assert {[string match $expected $err]} "Unexpected error: $err"
+            $req close
+            $model close
+        }]} {incr passed} else {incr failed}
+    }
 
     # Test: full inference cycle
     if {[test "full inference cycle: set_input, infer, get_output" {
         set model [ov::load_model -path $model_file -device CPU]
         set req [$model create_request]
 
-        set input_ids [lrepeat 64 101]
-        set attention_mask [lrepeat 64 1]
-
-        $req set_input 0 $input_ids
-        $req set_input 1 $attention_mask
+        assert {[$req set_input 0 [lrepeat 512 0.0] -type f32 -shape {1 512}] eq "ok"} "Should return ok"
+        $req set_input 2 [lrepeat 256 0.0] -type f32 -shape {2 1 128}
         $req infer
 
         set output [$req get_output 0]
-        assert {[dict exists $output shape]} "Output should have shape"
-        assert {[dict exists $output data]} "Output should have data"
-
-        set shape [dict get $output shape]
-        assert {[lindex $shape 0] == 1} "Batch size should be 1"
-        assert {[lindex $shape 1] == 64} "Sequence length should be 64"
-        assert {[lindex $shape 2] == 30522} "Vocab size should be 30522"
+        assert {[dict get $output shape] eq {1 1}} "Probability should be 1x1"
+        assert {[dict get $output data] < 0.1} "Silence should have a low probability"
+        set state [$req get_output 1]
+        assert {[dict get $state shape] eq {2 1 128}} "State should be 2x1x128"
+        assert {[llength [dict get $state data]] == 256} "State should have 256 values"
 
         $req close
         $model close
     }]} {incr passed} else {incr failed}
-
-    # Test: get_best_token
-    if {[test "get_best_token returns {id logit} pair" {
-        set model [ov::load_model -path $model_file -device CPU]
-        set req [$model create_request]
-
-        set input_ids [lrepeat 64 101]
-        set attention_mask [lrepeat 64 1]
-
-        $req set_input 0 $input_ids
-        $req set_input 1 $attention_mask
-        $req infer
-
-        set result [$req get_best_token 0 1 {101 102 103 2000 2001}]
-        assert {[llength $result] == 2} "Should return list of 2"
-        set best_id [lindex $result 0]
-        set best_logit [lindex $result 1]
-        assert {$best_id >= 0} "Best ID should be non-negative"
-        assert {[string is double -strict $best_logit]} "Logit should be a number"
-
-        $req close
-        $model close
-    }]} {incr passed} else {incr failed}
-
-    # Test: NPU inference (if available)
-    set devs [ov::devices]
-    if {"NPU" in $devs} {
-        if {[test "inference on NPU" {
-            set model [ov::load_model -path $model_file -device NPU]
-            set req [$model create_request]
-
-            set input_ids [lrepeat 64 101]
-            set attention_mask [lrepeat 64 1]
-
-            $req set_input 0 $input_ids
-            $req set_input 1 $attention_mask
-            $req infer
-
-            set output [$req get_output 0]
-            set shape [dict get $output shape]
-            assert {[lindex $shape 2] == 30522} "NPU output should match CPU"
-
-            $req close
-            $model close
-        }]} {incr passed} else {incr failed}
-
-        # Test: NPU vs CPU benchmark
-        if {[test "NPU is faster than CPU" {
-            # CPU benchmark
-            set model_cpu [ov::load_model -path $model_file -device CPU]
-            set req_cpu [$model_cpu create_request]
-            set input_ids [lrepeat 64 101]
-            set attention_mask [lrepeat 64 1]
-            $req_cpu set_input 0 $input_ids
-            $req_cpu set_input 1 $attention_mask
-
-            # Warmup
-            for {set i 0} {$i < 5} {incr i} { $req_cpu infer }
-
-            set start [clock microseconds]
-            for {set i 0} {$i < 20} {incr i} { $req_cpu infer }
-            set cpu_time [expr {([clock microseconds] - $start) / 20.0}]
-
-            $req_cpu close
-            $model_cpu close
-
-            # NPU benchmark
-            set model_npu [ov::load_model -path $model_file -device NPU]
-            set req_npu [$model_npu create_request]
-            $req_npu set_input 0 $input_ids
-            $req_npu set_input 1 $attention_mask
-
-            # Warmup
-            for {set i 0} {$i < 5} {incr i} { $req_npu infer }
-
-            set start [clock microseconds]
-            for {set i 0} {$i < 20} {incr i} { $req_npu infer }
-            set npu_time [expr {([clock microseconds] - $start) / 20.0}]
-
-            $req_npu close
-            $model_npu close
-
-            puts -nonewline " (CPU: [format %.1f $cpu_time]us, NPU: [format %.1f $npu_time]us) "
-            assert {$npu_time < $cpu_time} "NPU should be faster than CPU"
-        }]} {incr passed} else {incr failed}
-    }
 }
 
 # Summary

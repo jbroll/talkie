@@ -1,18 +1,21 @@
-# ov.tcl - Critcl OpenVINO bindings (generic inference engine)
-# Provides inference on any OpenVINO device using the OpenVINO C API
+# ov.tcl - Critcl OpenVINO bindings: generic inference (C API) and Whisper (GenAI).
 package require critcl 3.1
 
-# OpenVINO paths
-set ov_include /home/john/pkg/openvino-src/src/bindings/c/include
-set ov_lib /home/john/pkg/openvino-src/bin/intel64/Release
+set ov_venv [lindex [lsort [glob -nocomplain \
+    $::env(HOME)/pkg/ov-genai-venv/lib/python*/site-packages]] 0]
+if {$ov_venv eq ""} { error "ov build: ov-genai-venv not found" }
+set ov_libs [file join $ov_venv openvino libs]
+set ov_genai_libs [file join $ov_venv openvino_genai]
 
-# Configure critcl for OpenVINO
-critcl::cheaders -I$ov_include
-critcl::clibraries -L$ov_lib -lopenvino_c -lopenvino
-
-# Link against Tcl 9 stubs library
-critcl::clibraries -L/home/john/pkg/install/lib -ltclstub
-
+critcl::cflags -x c++ -std=c++17 \
+    -I[file join [file dirname [file dirname [file normalize [info script]]]] common] \
+    -I/home/john/pkg/openvino.genai-2026.4/src/cpp/include \
+    -I[file join $ov_venv openvino include]
+critcl::clibraries -L/home/john/pkg/install/lib -ltclstub -lstdc++
+critcl::clibraries -L$ov_genai_libs -l:libopenvino_genai.so.2641
+critcl::clibraries -L$ov_libs -l:libopenvino.so.2641 -l:libopenvino_c.so.2641
+# DT_RPATH, not DT_RUNPATH: the OpenVINO libraries load each other through it.
+critcl::ldflags -Wl,--disable-new-dtags -Wl,-rpath,$ov_genai_libs -Wl,-rpath,$ov_libs
 
 # Namespace
 namespace eval ov {}
@@ -22,10 +25,14 @@ namespace eval ov {}
 critcl::ccode {
 #include <tcl.h>
 #include <openvino/c/openvino.h>
+#include <openvino/genai/whisper_pipeline.hpp>
+#include <openvino/genai/automatic_speech_recognition/generation_config.hpp>
+#include <openvino/runtime/properties.hpp>
 #include <inttypes.h>
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include "recognizer.h"
 
 /* Global OpenVINO core - shared across all models */
 static ov_core_t* g_core = NULL;
@@ -550,108 +557,6 @@ static int InferObjCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *con
         Tcl_SetObjResult(interp, result);
         return TCL_OK;
 
-    } else if (strcmp(sub, "get_best_token") == 0) {
-        /* get_best_token output_idx position candidate_ids_list
-         * Returns: {best_id best_logit} - finds best token among candidates at position
-         * This avoids copying all 1.9M floats to Tcl for MLM models
-         */
-        if (objc != 5) {
-            Tcl_WrongNumArgs(interp, 2, objv, "output_idx position candidate_ids");
-            return TCL_ERROR;
-        }
-
-        int output_idx, position;
-        if (Tcl_GetIntFromObj(interp, objv[2], &output_idx) != TCL_OK ||
-            Tcl_GetIntFromObj(interp, objv[3], &position) != TCL_OK) {
-            return TCL_ERROR;
-        }
-
-        /* Get candidate token IDs */
-        Tcl_Size num_candidates;
-        if (Tcl_ListObjLength(interp, objv[4], &num_candidates) != TCL_OK) {
-            return TCL_ERROR;
-        }
-        if (num_candidates == 0) {
-            Tcl_AppendResult(interp, "empty candidate list", NULL);
-            return TCL_ERROR;
-        }
-
-        /* Get output tensor */
-        ov_tensor_t *output = NULL;
-        ov_status_e status = ov_infer_request_get_output_tensor_by_index(
-            ctx->request, output_idx, &output);
-        if (status != OK) {
-            return SetOVError(interp, "Failed to get output tensor", status);
-        }
-
-        /* Get shape to find vocab size (last dimension) */
-        ov_shape_t shape;
-        status = ov_tensor_get_shape(output, &shape);
-        if (status != OK) {
-            ov_tensor_free(output);
-            return SetOVError(interp, "Failed to get shape", status);
-        }
-
-        if (shape.rank < 2) {
-            ov_shape_free(&shape);
-            ov_tensor_free(output);
-            Tcl_AppendResult(interp, "Output must be at least 2D", NULL);
-            return TCL_ERROR;
-        }
-
-        int64_t vocab_size = shape.dims[shape.rank - 1];
-        int64_t seq_len = shape.dims[shape.rank - 2];
-
-        if (position < 0 || position >= seq_len) {
-            ov_shape_free(&shape);
-            ov_tensor_free(output);
-            Tcl_AppendResult(interp, "Position out of range", NULL);
-            return TCL_ERROR;
-        }
-
-        /* Get data pointer */
-        float *data = NULL;
-        status = ov_tensor_data(output, (void**)&data);
-        if (status != OK) {
-            ov_shape_free(&shape);
-            ov_tensor_free(output);
-            return SetOVError(interp, "Failed to get tensor data", status);
-        }
-
-        /* Find best candidate */
-        float *pos_logits = data + (position * vocab_size);
-        int best_id = -1;
-        float best_logit = -1e30f;
-
-        for (Tcl_Size i = 0; i < num_candidates; i++) {
-            Tcl_Obj *elem;
-            Tcl_ListObjIndex(interp, objv[4], i, &elem);
-            int token_id;
-            if (Tcl_GetIntFromObj(interp, elem, &token_id) != TCL_OK) {
-                ov_shape_free(&shape);
-                ov_tensor_free(output);
-                return TCL_ERROR;
-            }
-
-            if (token_id >= 0 && token_id < vocab_size) {
-                float logit = pos_logits[token_id];
-                if (logit > best_logit) {
-                    best_logit = logit;
-                    best_id = token_id;
-                }
-            }
-        }
-
-        ov_shape_free(&shape);
-        ov_tensor_free(output);
-
-        /* Return {best_id best_logit} */
-        Tcl_Obj *result = Tcl_NewListObj(0, NULL);
-        Tcl_ListObjAppendElement(interp, result, Tcl_NewIntObj(best_id));
-        Tcl_ListObjAppendElement(interp, result, Tcl_NewDoubleObj(best_logit));
-        Tcl_SetObjResult(interp, result);
-        return TCL_OK;
-
     } else if (strcmp(sub, "close") == 0) {
         Tcl_DeleteCommand(interp, Tcl_GetString(objv[0]));
         Tcl_SetObjResult(interp, Tcl_NewStringObj("ok", -1));
@@ -659,7 +564,7 @@ static int InferObjCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *con
     }
 
     Tcl_AppendResult(interp, "unknown subcommand \"", sub,
-                     "\": must be set_input, infer, get_output, get_best_token, or close", NULL);
+                     "\": must be set_input, infer, get_output, or close", NULL);
     return TCL_ERROR;
 }
 
@@ -667,29 +572,14 @@ static int InferObjCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *con
 static int OvLoadModelCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[]) {
     (void)cd;
 
-    const char *model_path = NULL;
-    const char *device_name = "CPU";  /* Default to CPU */
-
-    /* Parse arguments */
-    int i = 1;
-    while (i < objc) {
-        const char *opt = Tcl_GetString(objv[i]);
-        if (strcmp(opt, "-path") == 0 && i+1 < objc) {
-            model_path = Tcl_GetString(objv[++i]);
-        } else if (strcmp(opt, "-device") == 0 && i+1 < objc) {
-            device_name = Tcl_GetString(objv[++i]);
-        } else {
-            Tcl_AppendResult(interp, "unknown option ", opt,
-                             ": must be -path or -device", NULL);
-            return TCL_ERROR;
-        }
-        i++;
-    }
-
-    if (!model_path) {
+    std::string path, device = "CPU";
+    const Option opts[] = {{"-path", OPT_STRING, &path}, {"-device", OPT_STRING, &device}};
+    if (parse_options(interp, objc, objv, 1, opts, 2) != TCL_OK) return TCL_ERROR;
+    if (path.empty()) {
         Tcl_AppendResult(interp, "missing required option -path", NULL);
         return TCL_ERROR;
     }
+    const char *model_path = path.c_str(), *device_name = device.c_str();
 
     /* Initialize core if needed */
     if (init_core(interp) != TCL_OK) {
@@ -813,6 +703,54 @@ static int OvDevicesCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *co
     return TCL_OK;
 }
 
+class WhisperRecognizer : public BatchRecognizer {
+public:
+    WhisperRecognizer(int rate, const std::string &path, const std::string &device,
+                      const ov::AnyMap &properties, const ov::AnyMap &generation)
+        : BatchRecognizer(rate, 16000), pipe_(path, device, properties), generation_(generation) {}
+
+protected:
+    void decode(const std::vector<float> &audio, std::string &text) override {
+        ov::genai::WhisperDecodedResults res = pipe_.generate(audio, generation_);
+        if (!res.texts.empty()) text = res.texts[0];
+    }
+
+private:
+    ov::genai::WhisperPipeline pipe_;
+    ov::AnyMap generation_;
+};
+
+/* Tcl command: ov::create_whisper_recognizer -path <dir> ?-rate -device -language -task -cache_dir?
+ * NPU needs linux-npu-driver >= 1.39.1 with the compiler .so files next to
+ * libze_intel_npu.so (see docs/npu-matrix-2026-11-28.md). */
+static int OvCreateWhisperCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[]) {
+    (void)cd;
+    std::string path, device = "CPU", language = "en", task = "transcribe", cache_dir;
+    int rate = 16000;
+    const Option opts[] = {
+        {"-path", OPT_STRING, &path},         {"-rate", OPT_INT, &rate},
+        {"-device", OPT_STRING, &device},     {"-language", OPT_STRING, &language},
+        {"-task", OPT_STRING, &task},         {"-cache_dir", OPT_STRING, &cache_dir},
+    };
+    if (parse_options(interp, objc, objv, 1, opts, 6) != TCL_OK) return TCL_ERROR;
+    if (path.empty()) { Tcl_AppendResult(interp, "missing -path", NULL); return TCL_ERROR; }
+    if (rate <= 0) { Tcl_AppendResult(interp, "invalid -rate", NULL); return TCL_ERROR; }
+    if (device.empty()) device = "CPU";
+
+    try {
+        ov::AnyMap properties, generation;
+        if (!cache_dir.empty()) properties.insert(ov::cache_dir(cache_dir));
+        /* English-only (.en) models have no language/task tokens; passing them aborts generate. */
+        if (!language.empty()) generation.insert(ov::genai::language(language));
+        if (!task.empty()) generation.insert(ov::genai::task(task));
+        return recognizer_command(interp, "ov_whisper",
+            new WhisperRecognizer(rate, path, device, properties, generation));
+    } catch (...) {
+        Tcl_AppendResult(interp, "failed to load whisper model ", path.c_str(), ": ", NULL);
+        return exception_error(interp);
+    }
+}
+
 } ;# end of ccode
 
 critcl::cinit {
@@ -820,6 +758,10 @@ critcl::cinit {
     Tcl_CreateObjCommand(interp, "ov::load_model", OvLoadModelCmd, NULL, NULL);
     Tcl_CreateObjCommand(interp, "ov::version", OvVersionCmd, NULL, NULL);
     Tcl_CreateObjCommand(interp, "ov::devices", OvDevicesCmd, NULL, NULL);
+    Tcl_CreateObjCommand(interp, "ov::create_whisper_recognizer", OvCreateWhisperCmd, NULL, NULL);
 } ""
+
+# Procs defined in this file would exist only at build time.
+critcl::tsources ov_procs.tcl
 
 package provide ov 1.0

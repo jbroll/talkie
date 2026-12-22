@@ -1,0 +1,109 @@
+# ov_shared.test - recognizer handle contract, and Whisper beside Silero in one process.
+
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+set root [file normalize [file join $here .. ..]]
+set ov_lib [file join $root src ov lib]
+lappend auto_path $ov_lib
+package require ov
+source [file join $root src vad_silero.tcl]
+
+set model_dir [file join $root models whisper-ov whisper-base.en-int8-ov]
+set vad_model [file join $root models vad silero_vad_ifless.onnx]
+testConstraint whisperReady [file isdirectory $model_dir]
+testConstraint sileroReady [file exists $vad_model]
+
+set fp [open [file join $root test_audio voice-sample.wav] rb]
+seek $fp 44
+set pcm [read $fp [expr {7 * 44100 * 2}]]
+close $fp
+
+proc with_whisper {body} {
+    set h [ov::create_whisper -path $::model_dir -rate 44100]
+    try $body finally { catch {$h close} }
+}
+
+proc count_speech {} {
+    ::vad::silero::reset
+    set speech 0
+    for {set i 0} {$i < [string length $::pcm]} {incr i 2204} {
+        incr speech [expr {[::vad::silero::process [string range $::pcm $i $i+2203]] > 0.5}]
+    }
+    set speech
+}
+
+test ov-loads-without-ld-path "the OpenVINO libraries are found by RPATH" -body {
+    set script [format {
+        lappend auto_path %s
+        package require ov
+        puts [dict get [ov::version] build]
+    } [list $ov_lib]]
+    exec env -u LD_LIBRARY_PATH [info nameofexecutable] << $script
+} -match glob -result 2026.4.1*
+
+test whisper-dict-keys "process and final-result return the common keys" -constraints whisperReady -body {
+    with_whisper {
+        set partial [$h process $::pcm]
+        set final [$h final-result]
+        list [dict keys $partial] [dict keys $final] [dict get $final confidence]
+    }
+} -result {{partial endpoint} {text confidence} 100}
+
+test whisper-empty-final "final-result without audio is empty" -constraints whisperReady -body {
+    with_whisper {$h final-result}
+} -result {text {} confidence 100}
+
+test whisper-short-process "less than one sample adds no audio" -constraints whisperReady -body {
+    with_whisper {list [$h process ""] [$h process "\x01"] [$h final-result]}
+} -result {{partial {} endpoint 0} {partial {} endpoint 0} {text {} confidence 100}}
+
+test whisper-close-deletes "close deletes the handle command" -constraints whisperReady -body {
+    with_whisper {list [$h close] [info commands $h]}
+} -result {ok {}}
+
+test whisper-reset-clears "reset drops the buffered audio" -constraints whisperReady -body {
+    with_whisper {
+        $h process $::pcm
+        list [$h reset] [$h final-result]
+    }
+} -result {ok {text {} confidence 100}}
+
+test unknown-subcommand "an unknown subcommand is named" -constraints whisperReady -body {
+    with_whisper {$h bogus}
+} -returnCodes error -match glob -result *bogus*
+
+test option-without-value "an option without a value is named" -body {
+    ov::create_whisper_recognizer -path
+} -returnCodes error -result {missing value for -path}
+
+test unknown-option "an unknown option is named" -body {
+    ov::create_whisper_recognizer -nope 1
+} -returnCodes error -result {unknown option -nope}
+
+test load-failure-names-path "a pipeline exception becomes an error naming the model" -body {
+    ov::create_whisper_recognizer -path /nonexistent/whisper
+} -returnCodes error -match glob -result "failed to load whisper model /nonexistent/whisper: ?*"
+
+test decode-error-keeps-handle "a failed decode drops its audio and keeps the handle" -constraints whisperReady -body {
+    set h [ov::create_whisper_recognizer -path $model_dir -rate 44100 -language "<|en|>"]
+    $h process $pcm
+    list [catch {$h final-result}] [$h final-result]
+} -cleanup {
+    $h close
+} -result {1 {text {} confidence 100}}
+
+test silero-and-whisper-together "Silero is unchanged by a Whisper decode" -constraints {whisperReady sileroReady} -body {
+    ::vad::silero::init $vad_model CPU 0.5 44100
+    set before [count_speech]
+    with_whisper {
+        $h process $::pcm
+        set text [dict get [$h final-result] text]
+        list $::before [string match {*sample voice recording*} $text] [count_speech]
+    }
+} -cleanup {
+    ::vad::silero::cleanup
+} -match glob -errorOutput {vad::silero: 44100Hz input*} -result {217 1 217}
+
+cleanupTests

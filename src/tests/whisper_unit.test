@@ -1,36 +1,36 @@
-# genai_whisper_unit.test - unit tests for the genai package (no model needed).
+# whisper_unit.test - unit tests for the ov package (no model needed).
 
 package require tcltest
 namespace import ::tcltest::*
 
 set here [file dirname [file normalize [info script]]]
-lappend auto_path [file join $here .. genai lib]
+lappend auto_path [file join $here .. ov lib]
 lappend auto_path [file join $::env(HOME) .local lib tcllib2.0]
 
-package require genai
+package require ov
 
 test detect-missing "detect_whisper_dir 0 without encoder xml" -body {
-    genai::detect_whisper_dir /tmp/opencode/no-model-here
+    ov::detect_whisper_dir /tmp/opencode/no-model-here
 } -result 0
 
 test detect-present "detect_whisper_dir 1 with encoder xml" -setup {
     file mkdir /tmp/opencode/fake-whisper
     close [open /tmp/opencode/fake-whisper/openvino_encoder_model.xml w]
 } -body {
-    genai::detect_whisper_dir /tmp/opencode/fake-whisper
+    ov::detect_whisper_dir /tmp/opencode/fake-whisper
 } -cleanup {
     file delete -force /tmp/opencode/fake-whisper
 } -result 1
 
 test create-missing-model "create throws naming the dir" -body {
-    genai::create_whisper -path /tmp/opencode/no-model-here -rate 44100
+    ov::create_whisper -path /tmp/opencode/no-model-here -rate 44100
 } -returnCodes error -match glob -result {*no-model-here*}
 
 test create-missing-decoder "create throws naming the missing file" -setup {
     file mkdir /tmp/opencode/fake-whisper2
     close [open /tmp/opencode/fake-whisper2/openvino_encoder_model.xml w]
 } -body {
-    genai::create_whisper -path /tmp/opencode/fake-whisper2 -rate 44100
+    ov::create_whisper -path /tmp/opencode/fake-whisper2 -rate 44100
 } -cleanup {
     file delete -force /tmp/opencode/fake-whisper2
 } -returnCodes error -match glob -result {*openvino_decoder_model.xml*}
@@ -40,7 +40,7 @@ test create-bad-rate "create rejects non-positive rate" -setup {
     close [open /tmp/opencode/fake-whisper3/openvino_encoder_model.xml w]
     close [open /tmp/opencode/fake-whisper3/openvino_decoder_model.xml w]
 } -body {
-    genai::create_whisper -path /tmp/opencode/fake-whisper3 -rate 0
+    ov::create_whisper -path /tmp/opencode/fake-whisper3 -rate 0
 } -cleanup {
     file delete -force /tmp/opencode/fake-whisper3
 } -returnCodes error -match glob -result {*rate*}
@@ -50,15 +50,15 @@ test create-forwards-cache-dir "create_whisper forwards -cache_dir to the recogn
     foreach f {openvino_encoder_model.xml openvino_decoder_model.xml} {
         close [open [file join /tmp/opencode/fake-whisper-cache $f] w]
     }
-    rename genai::create_whisper_recognizer genai::_real_recognizer
-    proc genai::create_whisper_recognizer {args} { set ::seen_rec_args $args; return fake_handle }
+    rename ov::create_whisper_recognizer ov::_real_recognizer
+    proc ov::create_whisper_recognizer {args} { set ::seen_rec_args $args; return fake_handle }
 } -body {
-    genai::create_whisper -path /tmp/opencode/fake-whisper-cache -rate 44100 \
+    ov::create_whisper -path /tmp/opencode/fake-whisper-cache -rate 44100 \
         -device CPU -cache_dir /tmp/opencode/ov-cache-x
     set ::seen_rec_args
 } -cleanup {
-    rename genai::create_whisper_recognizer {}
-    rename genai::_real_recognizer genai::create_whisper_recognizer
+    rename ov::create_whisper_recognizer {}
+    rename ov::_real_recognizer ov::create_whisper_recognizer
     file delete -force /tmp/opencode/fake-whisper-cache
     unset -nocomplain ::seen_rec_args
 } -match glob -result {*-cache_dir /tmp/opencode/ov-cache-x*}
@@ -68,14 +68,14 @@ test create-omits-empty-cache-dir "create_whisper omits -cache_dir when unset" -
     foreach f {openvino_encoder_model.xml openvino_decoder_model.xml} {
         close [open [file join /tmp/opencode/fake-whisper-nocache $f] w]
     }
-    rename genai::create_whisper_recognizer genai::_real_recognizer
-    proc genai::create_whisper_recognizer {args} { set ::seen_rec_args $args; return fake_handle }
+    rename ov::create_whisper_recognizer ov::_real_recognizer
+    proc ov::create_whisper_recognizer {args} { set ::seen_rec_args $args; return fake_handle }
 } -body {
-    genai::create_whisper -path /tmp/opencode/fake-whisper-nocache -rate 44100
+    ov::create_whisper -path /tmp/opencode/fake-whisper-nocache -rate 44100
     expr {[lsearch -exact $::seen_rec_args -cache_dir] < 0}
 } -cleanup {
-    rename genai::create_whisper_recognizer {}
-    rename genai::_real_recognizer genai::create_whisper_recognizer
+    rename ov::create_whisper_recognizer {}
+    rename ov::_real_recognizer ov::create_whisper_recognizer
     file delete -force /tmp/opencode/fake-whisper-nocache
     unset -nocomplain ::seen_rec_args
 } -result 1
@@ -85,37 +85,37 @@ test create-omits-empty-cache-dir "create_whisper omits -cache_dir when unset" -
 source [file join $here .. stt.tcl]
 
 test stt-whisper-forwards-cache-dir "stt::create whisper-ov forwards ov_cache_dir" -setup {
-    rename ::genai::create_whisper ::genai::_real_create
-    proc ::genai::create_whisper {args} { return $args }
+    rename ::ov::create_whisper ::ov::_real_create
+    proc ::ov::create_whisper {args} { return $args }
 } -body {
     stt::create whisper-ov /nonexistent 16000 [dict create ov_cache_dir /tmp/opencode/ovc-stt]
 } -cleanup {
-    rename ::genai::create_whisper {}
-    rename ::genai::_real_create ::genai::create_whisper
+    rename ::ov::create_whisper {}
+    rename ::ov::_real_create ::ov::create_whisper
     file delete -force /tmp/opencode/ovc-stt
 } -match glob -result {*-cache_dir /tmp/opencode/ovc-stt*}
 
 test stt-whisper-omits-cache-dir "stt::create whisper-ov omits -cache_dir without ov_cache_dir" -setup {
-    rename ::genai::create_whisper ::genai::_real_create
-    proc ::genai::create_whisper {args} { set ::seen_create_args $args; return fake_handle }
+    rename ::ov::create_whisper ::ov::_real_create
+    proc ::ov::create_whisper {args} { set ::seen_create_args $args; return fake_handle }
 } -body {
     stt::create whisper-ov /nonexistent 16000 {}
     expr {[lsearch -exact $::seen_create_args -cache_dir] < 0}
 } -cleanup {
-    rename ::genai::create_whisper {}
-    rename ::genai::_real_create ::genai::create_whisper
+    rename ::ov::create_whisper {}
+    rename ::ov::_real_create ::ov::create_whisper
     unset -nocomplain ::seen_create_args
 } -result 1
 
 test stt-whisper-rejects-relative-cache "stt::create ignores a non-absolute ov_cache_dir" -setup {
-    rename ::genai::create_whisper ::genai::_real_create
-    proc ::genai::create_whisper {args} { set ::seen_create_args $args; return fake_handle }
+    rename ::ov::create_whisper ::ov::_real_create
+    proc ::ov::create_whisper {args} { set ::seen_create_args $args; return fake_handle }
 } -body {
     stt::create whisper-ov /nonexistent 16000 [dict create ov_cache_dir {[file}]
     expr {[lsearch -exact $::seen_create_args -cache_dir] < 0}
 } -cleanup {
-    rename ::genai::create_whisper {}
-    rename ::genai::_real_create ::genai::create_whisper
+    rename ::ov::create_whisper {}
+    rename ::ov::_real_create ::ov::create_whisper
     unset -nocomplain ::seen_create_args
     catch {file delete -force {[file}}
 } -result 1

@@ -15,9 +15,9 @@ XVFB_PID=$!
 trap 'kill $XVFB_PID 2>/dev/null' EXIT INT TERM
 sleep 1
 
-# NPU/OpenVINO libs (mirrors src/talkie.sh); --no-npu skips them
+# NPU driver libs (mirrors src/talkie.sh); --no-npu skips them
 if [ "$1" != "--no-npu" ]; then
-    export LD_LIBRARY_PATH="$HOME/pkg/openvino-src/bin/intel64/Release:$HOME/pkg/linux-npu-driver/build/lib:$HOME/.local/lib:${LD_LIBRARY_PATH:-}"
+    export LD_LIBRARY_PATH="$HOME/pkg/linux-npu-driver/build/lib:$HOME/.local/lib:${LD_LIBRARY_PATH:-}"
 fi
 
 /home/john/bin/tclsh all_tests.tcl
