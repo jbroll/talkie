@@ -53,8 +53,8 @@ private:
     std::vector<float> audio_;
 };
 
-enum OptType { OPT_STRING, OPT_INT, OPT_DOUBLE };
-struct Option { const char *name; OptType type; void *dest; };  // dest: std::string*, int*, double*
+enum OptType { OPT_STRING, OPT_INT, OPT_DOUBLE, OPT_OBJ };
+struct Option { const char *name; OptType type; void *dest; };  // dest: std::string*, int*, double*, Tcl_Obj**
 
 // Parses "-name value" pairs from objv[first]. OPT_INT accepts "44100.0" and truncates.
 static int parse_options(Tcl_Interp *interp, int objc, Tcl_Obj *const objv[], int first,
@@ -73,6 +73,10 @@ static int parse_options(Tcl_Interp *interp, int objc, Tcl_Obj *const objv[], in
         }
         if (opt->type == OPT_STRING) {
             *(std::string *)opt->dest = Tcl_GetString(objv[i + 1]);
+            continue;
+        }
+        if (opt->type == OPT_OBJ) {
+            *(Tcl_Obj **)opt->dest = objv[i + 1];
             continue;
         }
         double value;

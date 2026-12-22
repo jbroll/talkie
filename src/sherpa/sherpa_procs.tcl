@@ -1,20 +1,27 @@
 # sherpa_procs.tcl - runtime Tcl helpers bundled with the sherpa package.
 
-# Resolve standard streaming-Zipformer file names from a model directory,
-# then construct a recognizer. -path is the model directory; -rate optional.
-proc sherpa::load_model {args} {
-    array set opt {-rate 16000}
-    array set opt $args
-    set dir $opt(-path); unset opt(-path)
-    set enc [lindex [glob -nocomplain -directory $dir encoder-*.int8.onnx] 0]
-    set dec [lindex [glob -nocomplain -directory $dir decoder-*.int8.onnx] 0]
-    set joi [lindex [glob -nocomplain -directory $dir joiner-*.int8.onnx] 0]
-    set tok [file join $dir tokens.txt]
-    foreach {name val} [list encoder $enc decoder $dec joiner $joi tokens $tok] {
-        if {$val eq "" || ![file exists $val]} { error "sherpa::load_model: missing $name in $dir" }
+# First file in $dir matching the earliest of $patterns that matches anything.
+proc sherpa::_find {dir role patterns} {
+    foreach pattern $patterns {
+        set files [lsort [glob -nocomplain -directory $dir $pattern]]
+        if {[llength $files]} { return [lindex $files 0] }
     }
-    # Forward every remaining option (-rate, -max-active-paths, -rule*, ...).
-    return [sherpa::create_recognizer -encoder $enc -decoder $dec -joiner $joi -tokens $tok {*}[array get opt]]
+    error "sherpa: missing $role in $dir"
+}
+
+# Streaming Zipformer from a model directory. Options other than -path go to
+# create_recognizer (-rate, -max-active-paths, -rule*, ...).
+proc sherpa::load_model {args} {
+    set dir [dict get $args -path]
+    foreach {role pattern} {
+        encoder encoder-*.int8.onnx
+        decoder decoder-*.int8.onnx
+        joiner  joiner-*.int8.onnx
+        tokens  tokens.txt
+    } {
+        lappend files -$role [sherpa::_find $dir $role [list $pattern]]
+    }
+    return [sherpa::create_recognizer {*}$files {*}[dict remove $args -path]]
 }
 
 # Detect the kind of sherpa-onnx model in a directory:
@@ -45,118 +52,54 @@ proc sherpa::is_self_endpoint {dir} {
     return [expr {[sherpa::detect_kind $dir] eq "online-transducer"}]
 }
 
-# Load whichever recognizer the model directory calls for. -path is the model
-# dir; remaining options (-rate/-num-threads/-provider) forward to the loader.
+# Offline model files by kind: config field, then file patterns in order of preference.
+set sherpa::offline_files {
+    offline-transducer {
+        model_config.transducer.encoder {encoder*int8*.onnx encoder*.onnx}
+        model_config.transducer.decoder {decoder*int8*.onnx decoder*.onnx}
+        model_config.transducer.joiner  {joiner*int8*.onnx joiner*.onnx}
+        model_config.tokens             tokens.txt
+    }
+    offline-ctc {
+        model_config.nemo_ctc.model {model*int8*.onnx model*.onnx *int8*.onnx *.onnx}
+        model_config.tokens         tokens.txt
+    }
+    sense-voice {
+        model_config.sense_voice.model {model*int8*.onnx model*.onnx *.onnx}
+        model_config.tokens            tokens.txt
+    }
+    moonshine {
+        model_config.moonshine.preprocessor     {preprocess*int8*.onnx preprocess*.onnx}
+        model_config.moonshine.encoder          {encode*int8*.onnx encode*.onnx}
+        model_config.moonshine.uncached_decoder {uncached_decode*int8*.onnx uncached_decode*.onnx}
+        model_config.moonshine.cached_decoder   {cached_decode*int8*.onnx cached_decode*.onnx}
+        model_config.tokens                     tokens.txt
+    }
+    whisper {
+        model_config.whisper.encoder {*encoder*int8*.onnx *encoder*.onnx}
+        model_config.whisper.decoder {*decoder*int8*.onnx *decoder*.onnx}
+        model_config.tokens          *tokens.txt
+    }
+    canary {
+        model_config.canary.encoder {encoder*int8*.onnx encoder*.onnx}
+        model_config.canary.decoder {decoder*int8*.onnx decoder*.onnx}
+        model_config.tokens         tokens.txt
+    }
+}
+
+# Load whichever recognizer the model directory calls for.
+# Options: -path (required), -rate, -num-threads, -provider.
 proc sherpa::load_auto {args} {
-    array set opt $args
-    switch -- [sherpa::detect_kind $opt(-path)] {
-        online-transducer  { return [sherpa::load_model {*}$args] }
-        offline-transducer { return [sherpa::load_offline_model {*}$args] }
-        offline-ctc        { return [sherpa::load_offline_ctc_model {*}$args] }
-        sense-voice        { return [sherpa::load_sensevoice_model {*}$args] }
-        moonshine          { return [sherpa::load_moonshine_model {*}$args] }
-        whisper            { return [sherpa::load_whisper_model {*}$args] }
-        canary             { return [sherpa::load_canary_model {*}$args] }
-    }
-}
+    variable offline_files
+    set dir [dict get $args -path]
+    set kind [sherpa::detect_kind $dir]
+    if {$kind eq "online-transducer"} { return [sherpa::load_model {*}$args] }
 
-# Pick a model file by base name, preferring an int8 variant.
-proc sherpa::_pick_onnx {dir base} {
-    set i8 [lindex [lsort [glob -nocomplain -directory $dir ${base}*int8*.onnx]] 0]
-    if {$i8 ne ""} { return $i8 }
-    return [lindex [lsort [glob -nocomplain -directory $dir ${base}*.onnx]] 0]
-}
-
-# Offline (non-streaming) transducer model: Parakeet, offline Zipformer, etc.
-# -path is the model directory; other options forward to create_offline_recognizer.
-proc sherpa::load_offline_model {args} {
-    array set opt {-rate 16000}
-    array set opt $args
-    set dir $opt(-path); unset opt(-path)
-    set enc [sherpa::_pick_onnx $dir encoder]
-    set dec [sherpa::_pick_onnx $dir decoder]
-    set joi [sherpa::_pick_onnx $dir joiner]
-    set tok [file join $dir tokens.txt]
-    foreach {name val} [list encoder $enc decoder $dec joiner $joi tokens $tok] {
-        if {$val eq "" || ![file exists $val]} { error "sherpa::load_offline_model: missing $name in $dir" }
+    foreach {field patterns} [dict get $offline_files $kind] {
+        lappend config $field [sherpa::_find $dir [lindex [split $field .] end] $patterns]
     }
-    return [sherpa::create_offline_recognizer -encoder $enc -decoder $dec -joiner $joi -tokens $tok {*}[array get opt]]
-}
-
-# Offline CTC model (single ONNX file): NeMo/Zipformer/WeNet CTC.
-proc sherpa::load_offline_ctc_model {args} {
-    array set opt {-rate 16000}
-    array set opt $args
-    set dir $opt(-path); unset opt(-path)
-    set model [sherpa::_pick_onnx $dir model]
-    if {$model eq ""} {
-        set model [lindex [lsort [glob -nocomplain -directory $dir *int8*.onnx]] 0]
-        if {$model eq ""} { set model [lindex [lsort [glob -nocomplain -directory $dir *.onnx]] 0] }
+    foreach {option field} {-num-threads model_config.num_threads -provider model_config.provider} {
+        if {[dict exists $args $option]} { lappend config $field [dict get $args $option] }
     }
-    set tok [file join $dir tokens.txt]
-    foreach {name val} [list model $model tokens $tok] {
-        if {$val eq "" || ![file exists $val]} { error "sherpa::load_offline_ctc_model: missing $name in $dir" }
-    }
-    return [sherpa::create_offline_ctc_recognizer -model $model -tokens $tok {*}[array get opt]]
-}
-
-# SenseVoice model (single ONNX file): multilingual, fast, ITN.
-proc sherpa::load_sensevoice_model {args} {
-    array set opt {-rate 16000}
-    array set opt $args
-    set dir $opt(-path); unset opt(-path)
-    set model [sherpa::_pick_onnx $dir model]
-    if {$model eq ""} { set model [lindex [lsort [glob -nocomplain -directory $dir *.onnx]] 0] }
-    set tok [file join $dir tokens.txt]
-    foreach {name val} [list model $model tokens $tok] {
-        if {$val eq "" || ![file exists $val]} { error "sherpa::load_sensevoice_model: missing $name in $dir" }
-    }
-    return [sherpa::create_offline_sensevoice_recognizer -model $model -tokens $tok {*}[array get opt]]
-}
-
-# Moonshine model (preprocessor + encoder + uncached/cached decoders).
-proc sherpa::load_moonshine_model {args} {
-    array set opt {-rate 16000}
-    array set opt $args
-    set dir $opt(-path); unset opt(-path)
-    set pre [sherpa::_pick_onnx $dir preprocess]
-    set enc [sherpa::_pick_onnx $dir encode]
-    set unc [sherpa::_pick_onnx $dir uncached_decode]
-    set cac [sherpa::_pick_onnx $dir cached_decode]
-    set tok [file join $dir tokens.txt]
-    foreach {name val} [list preprocessor $pre encoder $enc uncached_decoder $unc cached_decoder $cac tokens $tok] {
-        if {$val eq "" || ![file exists $val]} { error "sherpa::load_moonshine_model: missing $name in $dir" }
-    }
-    return [sherpa::create_offline_moonshine_recognizer -preprocessor $pre -encoder $enc \
-        -uncached-decoder $unc -cached-decoder $cac -tokens $tok {*}[array get opt]]
-}
-
-# Whisper model (encoder + decoder). Tokens file is named "<prefix>-tokens.txt".
-proc sherpa::load_whisper_model {args} {
-    array set opt {-rate 16000}
-    array set opt $args
-    set dir $opt(-path); unset opt(-path)
-    set enc [lindex [lsort [glob -nocomplain -directory $dir *encoder*int8*.onnx]] 0]
-    if {$enc eq ""} { set enc [lindex [lsort [glob -nocomplain -directory $dir *encoder*.onnx]] 0] }
-    set dec [lindex [lsort [glob -nocomplain -directory $dir *decoder*int8*.onnx]] 0]
-    if {$dec eq ""} { set dec [lindex [lsort [glob -nocomplain -directory $dir *decoder*.onnx]] 0] }
-    set tok [lindex [glob -nocomplain -directory $dir *tokens.txt] 0]
-    foreach {name val} [list encoder $enc decoder $dec tokens $tok] {
-        if {$val eq "" || ![file exists $val]} { error "sherpa::load_whisper_model: missing $name in $dir" }
-    }
-    return [sherpa::create_offline_whisper_recognizer -encoder $enc -decoder $dec -tokens $tok {*}[array get opt]]
-}
-
-# Canary model (encoder + decoder + tokens.txt).
-proc sherpa::load_canary_model {args} {
-    array set opt {-rate 16000}
-    array set opt $args
-    set dir $opt(-path); unset opt(-path)
-    set enc [sherpa::_pick_onnx $dir encoder]
-    set dec [sherpa::_pick_onnx $dir decoder]
-    set tok [file join $dir tokens.txt]
-    foreach {name val} [list encoder $enc decoder $dec tokens $tok] {
-        if {$val eq "" || ![file exists $val]} { error "sherpa::load_canary_model: missing $name in $dir" }
-    }
-    return [sherpa::create_offline_canary_recognizer -encoder $enc -decoder $dec -tokens $tok {*}[array get opt]]
+    return [sherpa::create_offline {*}[dict remove $args -path -num-threads -provider] -config $config]
 }

@@ -1,5 +1,5 @@
 # sherpa.test - tcltest suite for the sherpa-onnx critcl binding.
-# Run: LD_LIBRARY_PATH=$HOME/.local/lib tclsh sherpa.test
+# Run: tclsh sherpa.test
 # Requires the built package (make all) and the staged streaming Zipformer model.
 
 package require tcltest
@@ -184,5 +184,73 @@ test canary-transcribe {Canary decodes English (src_lang=en default) with punctu
     $rec close
     list [expr {[string length $text] > 20}] [expr {$text ne [string toupper $text]}]
 } -result {1 1}
+
+# Shared handle contract, for the streaming and a batch recognizer.
+foreach {kind dir constraint} [list streaming $model_dir sherpaReady offline $ctc_dir ctcReady] {
+    test final-dict-keys-$kind {final-result returns text and confidence 100} -constraints $constraint -body {
+        set rec [sherpa::load_auto -path $dir]
+        $rec process [read_pcm [file join $dir test_wavs 0.wav]]
+        set r [$rec final-result]
+        list [dict keys $r] [dict get $r confidence] [expr {[dict get $r text] ne ""}]
+    } -cleanup { $rec close } -result {{text confidence} 100 1}
+
+    test empty-final-$kind {final-result without audio is empty} -constraints $constraint -body {
+        set rec [sherpa::load_auto -path $dir]
+        $rec final-result
+    } -cleanup { $rec close } -result {text {} confidence 100}
+
+    test short-process-$kind {0 or 1 bytes still return the usual dict} -constraints $constraint -body {
+        set rec [sherpa::load_auto -path $dir]
+        list [dict keys [$rec process ""]] [dict keys [$rec process x]]
+    } -cleanup { $rec close } -result {{partial endpoint} {partial endpoint}}
+
+    test close-deletes-$kind {close deletes the handle command} -constraints $constraint -body {
+        set rec [sherpa::load_auto -path $dir]
+        list [$rec close] [info commands $rec]
+    } -result {ok {}}
+
+    test bad-rate-$kind {a rate of zero is an error} -constraints $constraint -body {
+        sherpa::load_auto -path $dir -rate 0
+    } -returnCodes error -match glob -result *-rate*
+
+    test unknown-option-$kind {load_auto names an option it does not know} -constraints $constraint -body {
+        sherpa::load_auto -path $dir -bogus 1
+    } -returnCodes error -match glob -result *-bogus*
+}
+
+test unknown-field {create_offline names a config field it does not know} -constraints sherpaReady -body {
+    sherpa::create_offline -rate 16000 -config {model_config.bogus x}
+} -returnCodes error -match glob -result *model_config.bogus*
+
+test missing-file {a missing model file is named by role and directory} -constraints sherpaReady -setup {
+    set dir [makeDirectory moonshine-empty]
+} -body {
+    sherpa::load_auto -path $dir
+} -cleanup {
+    removeDirectory moonshine-empty
+} -returnCodes error -match glob -result *preprocessor*moonshine-empty*
+
+# In a child process, because an uncaught C++ exception aborts it.
+foreach {kind files} {
+    offline   model.int8.onnx
+    streaming {encoder-chunk.int8.onnx decoder-chunk.int8.onnx joiner-chunk.int8.onnx}
+} {
+    test corrupt-$kind {a corrupt model file is a Tcl error} -constraints sherpaReady -setup {
+        set dir [makeDirectory corrupt]
+        makeFile "a 0" tokens.txt $dir
+        foreach file $files { makeFile garbage $file $dir }
+        set script [makeFile {
+            lassign $argv lib dir
+            lappend auto_path $lib
+            package require sherpa
+            puts "caught [catch {sherpa::load_auto -path $dir} err] [string match *$dir* $err]"
+        } corrupt.tcl]
+    } -body {
+        exec [interpreter] $script [file join $here .. lib] $dir 2>@1
+    } -cleanup {
+        removeFile corrupt.tcl
+        removeDirectory corrupt
+    } -match glob -result "*caught 1 1"
+}
 
 cleanupTests
