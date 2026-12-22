@@ -48,13 +48,17 @@ public:
     void reset() override { SherpaOnnxOnlineStreamReset(recognizer_.get(), stream_.get()); }
 
 private:
-    void decode(std::string &text) {
+    void decode(std::string &text) try {
         while (SherpaOnnxIsOnlineStreamReady(recognizer_.get(), stream_.get()))
             SherpaOnnxDecodeOnlineStream(recognizer_.get(), stream_.get());
         Owned<SherpaOnnxOnlineRecognizerResult> res(
             SherpaOnnxGetOnlineStreamResult(recognizer_.get(), stream_.get()),
             SherpaOnnxDestroyOnlineRecognizerResult);
         if (res && res->text) text = res->text;
+    } catch (...) {
+        /* Decoding again with this stream crashes, even after a reset. */
+        stream_.reset(SherpaOnnxCreateOnlineStream(recognizer_.get()));
+        throw;
     }
 
     int rate_;

@@ -123,4 +123,37 @@ test silero-and-whisper-together "Silero is unchanged by a Whisper decode" -cons
     ::vad::silero::cleanup
 } -match glob -errorOutput {vad::silero: 44100Hz input*} -result {217 1 217}
 
+# In a child process, because the failure it guards against is heap corruption.
+test silero-load-threads "threads load, run and close models at the same time" -constraints sileroReady -body {
+    exec [info nameofexecutable] << [string map [list @LIB@ [list $ov_lib] @MODEL@ [list $vad_model]] {
+        lappend auto_path @LIB@ [file join $env(HOME) pkg install lib thread3.0.5]
+        package require Thread
+        set script {
+            set end [expr {[clock milliseconds] + 2000}]
+            while {[clock milliseconds] < $end} {
+                set model [ov::load_model -path $path]
+                set request [$model create_request]
+                $request set_input 0 [lrepeat 512 0.0] -type f32 -shape {1 512}
+                $request set_input 2 [lrepeat 256 0.0] -type f32 -shape {2 1 128}
+                $request infer
+                $request close
+                $model close
+            }
+        }
+        foreach n {1 2 3} {
+            set tid [thread::create]
+            thread::send $tid [list lappend auto_path @LIB@]
+            thread::send $tid {package require ov}
+            thread::send $tid [list set path @MODEL@]
+            lappend tids $tid
+        }
+        foreach tid $tids { thread::send -async $tid [list catch $script err] failed($tid) }
+        foreach tid $tids {
+            if {![info exists failed($tid)]} { vwait failed($tid) }
+            if {$failed($tid)} { puts [thread::send $tid {set err}] }
+        }
+        puts done
+    }] 2>@1
+} -result done
+
 cleanupTests

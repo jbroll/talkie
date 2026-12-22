@@ -32,10 +32,14 @@ critcl::ccode {
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <atomic>
 #include <filesystem>
+#include <mutex>
 #include "recognizer.h"
 
-/* Global OpenVINO core - shared across all models */
+/* Global OpenVINO core - shared across all models and threads. The lock guards
+ * creating and freeing it; a caller that holds a reference may use it unlocked. */
+static std::mutex g_core_mutex;
 static ov_core_t* g_core = NULL;
 static int g_core_refcount = 0;
 
@@ -118,6 +122,7 @@ static int SetOVErrorCtx(Tcl_Interp *interp, const char *msg,
 
 /* Initialize OpenVINO core (reference counted) */
 static int init_core(Tcl_Interp *interp) {
+    std::lock_guard<std::mutex> lock(g_core_mutex);
     if (g_core != NULL) {
         g_core_refcount++;
         return TCL_OK;
@@ -133,6 +138,7 @@ static int init_core(Tcl_Interp *interp) {
 
 /* Release OpenVINO core reference */
 static void release_core(void) {
+    std::lock_guard<std::mutex> lock(g_core_mutex);
     if (g_core_refcount > 0) {
         g_core_refcount--;
         if (g_core_refcount == 0 && g_core != NULL) {
@@ -244,9 +250,9 @@ static int ModelObjCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *con
         }
 
         /* Create unique command name */
-        static int infer_counter = 0;
+        static std::atomic<int> infer_counter{0};
         char namebuf[64];
-        sprintf(namebuf, "ov_infer%d", ++infer_counter);
+        sprintf(namebuf, "ov_infer%d", (int)++infer_counter);
         Tcl_Obj *nameObj = Tcl_NewStringObj(namebuf, -1);
         Tcl_IncrRefCount(nameObj);
         inf_ctx->cmdname = nameObj;
@@ -634,9 +640,9 @@ static int OvLoadModelCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *
     }
 
     /* Create unique Tcl command name */
-    static int model_counter = 0;
+    static std::atomic<int> model_counter{0};
     char namebuf[64];
-    sprintf(namebuf, "ov_model%d", ++model_counter);
+    sprintf(namebuf, "ov_model%d", (int)++model_counter);
     Tcl_Obj *nameObj = Tcl_NewStringObj(namebuf, -1);
     Tcl_IncrRefCount(nameObj);
     ctx->cmdname = nameObj;

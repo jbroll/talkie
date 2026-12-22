@@ -228,9 +228,8 @@ namespace eval ::engine {
                     set self_endpoint [expr {[info exists config(endpointing)] && $config(endpointing) eq "self"}]
                 }
 
-                # Load ov and Silero VAD if configured
+                # Load Silero VAD if configured
                 if {[info exists config(vad_engine)] && $config(vad_engine) eq "silero"} {
-                    package require ov
                     source [file join $script_dir vad_silero.tcl]
                     set vad_model [file join $script_dir .. models vad silero_vad_ifless.onnx]
                     set vad_device     [expr {[info exists config(vad_device)]        ? $config(vad_device)        : "CPU"}]
@@ -691,6 +690,8 @@ namespace eval ::engine {
                 } on error {err info} {
                     puts stderr "Processing worker close error: $err"
                 }
+                # Free Silero now: releasing the thread frees it at some later time
+                if {[namespace exists ::vad::silero]} { ::vad::silero::cleanup }
             }
         }
     }

@@ -253,4 +253,20 @@ foreach {kind files} {
     } -match glob -result "*caught 1 1"
 }
 
+# In a child process, because decoding with the failed stream crashes it.
+test failed-decode {a failed streaming decode is an error and leaves an empty, usable stream} -constraints sherpaReady -setup {
+    set script [makeFile {
+        lassign $argv lib dir
+        lappend auto_path $lib
+        package require sherpa
+        set rec [sherpa::load_model -path $dir -feature-dim 40]  ;# the encoder expects 80
+        set audio [string repeat \0 64000]
+        puts [list [catch {$rec process $audio}] [$rec final-result] [catch {$rec process $audio}] [$rec reset]]
+    } failed-decode.tcl]
+} -body {
+    exec [interpreter] $script [file join $here .. lib] $model_dir 2>@1
+} -cleanup {
+    removeFile failed-decode.tcl
+} -result {1 {text {} confidence 100} 1 ok}
+
 cleanupTests

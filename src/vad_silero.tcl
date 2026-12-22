@@ -59,6 +59,7 @@ namespace eval ::vad::silero {
         }
 
         if {[catch {
+            package require ov
             set model [ov::load_model -path $model_path -device $device]
             set request [$model create_request]
         } err]} {
