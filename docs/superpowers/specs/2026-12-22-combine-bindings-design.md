@@ -5,7 +5,8 @@
 Talkie is going to be distributed as a small Tcl kit. This work comes first: it
 cuts the duplicated C in the four engine bindings (`vosk`, `sherpa`, `genai`,
 `ov`), puts Whisper and Silero VAD on one OpenVINO version, and lets Talkie
-start without Vosk or sherpa-onnx installed.
+start without Vosk or sherpa-onnx installed. The kit always includes `ov` and
+the OpenVINO CPU libraries.
 
 ## Scope / Non-goals
 
@@ -138,7 +139,6 @@ files to find and which field each one fills, and replaces the six
 | A create call fails partway | Everything allocated so far is freed |
 | Selected engine's package or library is missing | The existing startup warning; the GUI still opens |
 | Silero model fails to load | Existing order: retry on CPU, then the energy threshold |
-| Silero is selected and the `ov` package is missing | Energy threshold. Today `package require ov` in `engine.tcl` is outside the fallback, so the speech engine fails too |
 
 ## Binding constraints
 
@@ -187,8 +187,6 @@ tests:
 - `process` with 0 and 1 bytes → normal result dict
 - unknown subcommand → error naming it
 - corrupt sherpa model files, offline and streaming → Tcl error, process survives
-- Silero selected with `ov` unavailable → the energy threshold is used and the
-  speech engine starts
 - every sherpa offline kind transcribes through `sherpa::load_auto`
 - `sherpa::create_offline` with an unknown field → error naming the field
 - Vosk transcribes a known clip
