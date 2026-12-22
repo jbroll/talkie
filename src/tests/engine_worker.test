@@ -751,7 +751,7 @@ testConstraint whisperReady [expr {[file isdirectory $whisper_model]
     && [file isdirectory [file join $src_dir ov lib]]}]
 testConstraint sherpaReady [expr {[file isdirectory $ctc_model]
     && [file isdirectory [file join $src_dir sherpa lib]]}]
-testConstraint sileroReady [file exists [file join $src_dir ../models/vad/silero_vad_ifless.onnx]]
+testConstraint sileroReady [file exists [file join $src_dir ../models/vad/silero_vad_16k.xml]]
 
 # A copy of src/ that lacks the named packages.
 proc app_without {absent} {
@@ -785,13 +785,15 @@ test whisper-without-other-engines "whisper-ov initializes with vosk and sherpa 
     removeDirectory app-without
 } -result {ok {}}
 
-test silero-without-ov "with ov absent, Silero falls back to the energy threshold" -constraints sherpaReady -body {
-    init_worker [app_without ov] sherpa-onnx $ctc_model {vad_engine silero} {
-        puts [list $status $::processing::worker::config(vad_engine)]
-    }
+test silero-without-ov "with ov absent, selecting Silero is an error" -constraints sherpaReady -body {
+    init_worker [app_without ov] sherpa-onnx $ctc_model {vad_engine silero} {puts "started: $status"}
 } -cleanup {
     removeDirectory app-without
-} -match glob -result "*can't find package ov*ok threshold"
+} -match glob -result "*Silero VAD cannot start on CPU: can't find package ov*"
+
+test silero-bad-device "a Silero device that cannot load is an error, not a CPU retry" -constraints {whisperReady sileroReady} -body {
+    init_worker $src_dir whisper-ov $whisper_model {vad_engine silero vad_device NODEVICE} {puts "started: $status"}
+} -match glob -result "*Silero VAD cannot start on NODEVICE:*"
 
 test close-frees-silero "close frees the Silero model and request" -constraints {whisperReady sileroReady} -body {
     init_worker $src_dir whisper-ov $whisper_model {vad_engine silero} {

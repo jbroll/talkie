@@ -10,7 +10,7 @@ package require ov
 # Source the VAD module
 source [file join $script_dir vad_silero.tcl]
 
-set model_path [file join $script_dir .. models vad silero_vad_ifless.onnx]
+set model_path [file join $script_dir .. models vad silero_vad_16k.xml]
 set pass 0; set fail 0
 
 proc assert_approx {label got expected tol} {
@@ -65,13 +65,15 @@ set silence [binary format s512 [lrepeat 512 0]]
 set prob [::vad::silero::process $silence]
 assert_range "silence prob" $prob -0.01 0.1
 
-# ---- Test 3: State during silence --------------------------------
-puts "\nTest 3: State during silence"
+# ---- Test 3: State and context carry over ------------------------
+puts "\nTest 3: State and context"
 set state_before $::vad::silero::state
 set prob2 [::vad::silero::process $silence]
 set state_after $::vad::silero::state
 set same [expr {$state_before eq $state_after}]
-assert_eq "state frozen during silence" $same 1
+assert_eq "state updated during silence" $same 0
+::vad::silero::process [binary format s448 [lrepeat 448 0]][binary format s64 [lrepeat 64 16384]]
+assert_eq "context is the window's last 64 samples" $::vad::silero::context [lrepeat 64 0.5]
 
 # ---- Test 4: Reset zeros the state ------------------------------
 puts "\nTest 4: Reset"
@@ -82,6 +84,7 @@ foreach v $::vad::silero::state {
 }
 assert_eq "state zeroed after reset" $all_zero 1
 assert_eq "accumulator cleared" [string length $::vad::silero::accumulator] 0
+assert_eq "context zeroed after reset" $::vad::silero::context [lrepeat 64 0.0]
 
 # ---- Test 5: Accumulation with 400-sample chunks ---------------
 puts "\nTest 5: Accumulation (400-sample chunks)"

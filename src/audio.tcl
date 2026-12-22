@@ -12,6 +12,10 @@ namespace eval ::audio {
         partial_text $text
     }
 
+    proc display_error {message} {
+        after idle [list error_text $message]
+    }
+
     # Display final result from output worker (UI notification callback)
     proc display_final {text conf vosk_ms {duration 0}} {
         set ::confidence $conf

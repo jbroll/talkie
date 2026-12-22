@@ -155,7 +155,7 @@ The build needs all three.
 - `vosk` links `libvosk.so` from the Vosk Python wheel, in `~/.local/lib`, and needs `vosk_api.h` in `~/.local/include`, see [src/vosk/VOSK_LIBRARY_EXTRACTION.md](src/vosk/VOSK_LIBRARY_EXTRACTION.md)
 - `ov` links the OpenVINO 2026.4 core, C API and GenAI libraries from the pip wheels in `~/pkg/ov-genai-venv`, and needs the OpenVINO GenAI headers, see [MODELS.md](MODELS.md#whisper-ov-openvino-genai-in-process).
 
-An Intel NPU is optional. Silero VAD falls back to CPU, then to the energy threshold.
+An Intel NPU is optional. The energy threshold needs no model; Silero VAD needs the one in [MODELS.md](MODELS.md#silero-vad).
 
 ### Tcl Packages
 - Tk, Thread, json
@@ -386,7 +386,7 @@ Verify the model directory in the config matches an actual directory under `mode
 The label shows `(not raised)`. The installed TkX is older than this Talkie and its activation request is one xfwm4 raises without focusing when focus follows the mouse. Rebuild it with `make -C ~/src/jbr.tcl/tkx install` and restart Talkie.
 
 ### Which engines can use the NPU?
-`sherpa-onnx` and `vosk` run on the CPU: the prebuilt sherpa-onnx library exposes CPU/CUDA/CoreML, not an Intel-NPU ASR path. `whisper-ov` can run on the NPU (`whisperov_device = NPU`). Silero VAD does not load on the NPU. With its Device set to `NPU` it falls back to the CPU.
+`sherpa-onnx` and `vosk` run on the CPU: the prebuilt sherpa-onnx library exposes CPU/CUDA/CoreML, not an Intel-NPU ASR path. `whisper-ov` can run on the NPU (`whisperov_device = NPU`). Silero VAD runs on the CPU or the NPU (`vad_device`). If the selected engine, model or device cannot start, Talkie shows the error in the window and stays Idle; it does not switch to another one.
 
 ## License
 

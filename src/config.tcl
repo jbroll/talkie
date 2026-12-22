@@ -294,6 +294,12 @@ proc config_input_device_change {args} {
 
 
 proc state_transcribing_change {args} {
+    if {$::transcribing && ![::engine::running]} {
+        set ::transcribing 0
+        state_save 0
+        ::audio::display_error $::engine::start_error
+        return
+    }
     # Protect against errors during engine switching
     if {[catch {
         if {$::transcribing} {

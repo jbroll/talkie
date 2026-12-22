@@ -1,5 +1,5 @@
 #!/usr/bin/env tclsh
-# vad_npu_matrix.test - Silero VAD NPU load matrix + actionable errors
+# vad_npu_matrix.test - Silero VAD on CPU and NPU, and its load errors
 
 package require tcltest
 namespace import ::tcltest::*
@@ -9,47 +9,48 @@ lappend auto_path [file normalize [file join $here .. ov lib]]
 
 set ovAvailable [expr {![catch {package require ov}]}]
 testConstraint ov $ovAvailable
-
-set npuAvailable 0
-if {$ovAvailable} {
-    set npuAvailable [expr {"NPU" in [ov::devices]}]
-}
-testConstraint npu [expr {$ovAvailable && $npuAvailable}]
+testConstraint npu [expr {$ovAvailable && "NPU" in [ov::devices]}]
 
 if {![namespace exists ::vad::silero]} {
     source [file join $here .. vad_silero.tcl]
 }
 
-set vadDir [file normalize [file join $here .. .. models vad]]
-set ifless [file join $vadDir silero_vad_ifless.onnx]
-testConstraint vadModel [file exists $ifless]
+set vad_model [file normalize [file join $here .. .. models vad silero_vad_16k.xml]]
+testConstraint vadModel [file exists $vad_model]
 
-test vad-cpu-loads "silero ifless loads on CPU" -constraints {ov vadModel} -body {
-    set m [ov::load_model -path $ifless -device CPU]
-    $m close
-    set ok 1
-} -result 1
-
-test ov-load-error-context "load error names model path and device" -constraints ov -body {
-    set rc [catch {ov::load_model -path /nonexistent/silero.onnx -device NPU} msg]
-    list $rc [string match "*/nonexistent/silero.onnx*" $msg] [string match "*NPU*" $msg]
-} -result {1 1 1}
+# The share of a 7 s spoken clip detected as speech, with random noise of the given
+# peak-to-peak amplitude added.
+proc speech_share {device noise} {
+    set fp [open [file join $::here .. .. test_audio voice-sample.wav] rb]
+    seek $fp 44
+    binary scan [read $fp [expr {7 * 44100 * 2}]] s* samples
+    close $fp
+    expr {srand(1)}
+    set pcm [binary format s* [lmap s $samples {expr {int(max(-32768, min(32767, $s + $noise * (rand() - 0.5))))}}]]
+    ::vad::silero::init $::vad_model $device 0.5 44100
+    set speech 0; set total 0
+    for {set i 0} {$i < [string length $pcm]} {incr i 2822} {
+        incr speech [expr {[::vad::silero::process [string range $pcm $i $i+2821]] > 0.5}]
+        incr total
+    }
+    ::vad::silero::cleanup
+    expr {double($speech) / $total}
+}
 
 test vad-init-error-context "silero init error names device and model" -constraints ov -body {
-    set rc [catch {::vad::silero::init /nonexistent/silero.onnx NPU} msg]
-    list $rc [string match "*/nonexistent/silero.onnx*" $msg] [string match "*NPU*" $msg]
-} -result {1 1 1}
+    ::vad::silero::init /nonexistent/silero.xml NPU
+} -returnCodes error -match glob -result "Silero VAD cannot start on NPU:*/nonexistent/silero.xml*"
 
-foreach f {silero_vad.onnx silero_vad_16k.onnx silero_vad_ifless.onnx} {
-    test "vad-npu-error-actionable-$f" "NPU failure for $f names model and device" -constraints npu -body {
-        set path [file join $vadDir $f]
-        if {[catch {ov::load_model -path $path -device NPU} m]} {
-            expr {[string match "*$f*" $m] && [string match "*NPU*" $m]}
-        } else {
-            $m close
-            1
-        }
-    } -result 1
-}
+test vad-cpu-speech "speech is found in a clean clip" -constraints {ov vadModel} -body {
+    expr {[speech_share CPU 0] > 0.75}
+} -errorOutput "vad::silero: 44100Hz input, resampling 1411→512 samples/window (→16kHz)\n" -result 1
+
+test vad-cpu-noise "speech is found under noise" -constraints {ov vadModel} -body {
+    expr {[speech_share CPU 6000] > 0.7}
+} -errorOutput "vad::silero: 44100Hz input, resampling 1411→512 samples/window (→16kHz)\n" -result 1
+
+test vad-npu-matches-cpu "NPU and CPU find the same speech" -constraints {npu vadModel} -body {
+    expr {abs([speech_share NPU 0] - [speech_share CPU 0]) < 0.02}
+} -match glob -errorOutput "vad::silero: 44100Hz*" -result 1
 
 cleanupTests

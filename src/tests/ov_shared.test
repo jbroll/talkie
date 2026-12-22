@@ -11,7 +11,7 @@ package require ov
 source [file join $root src vad_silero.tcl]
 
 set model_dir [file join $root models whisper-ov whisper-base.en-int8-ov]
-set vad_model [file join $root models vad silero_vad_ifless.onnx]
+set vad_model [file join $root models vad silero_vad_16k.xml]
 testConstraint whisperReady [file isdirectory $model_dir]
 testConstraint sileroReady [file exists $vad_model]
 
@@ -121,7 +121,7 @@ test silero-and-whisper-together "Silero is unchanged by a Whisper decode" -cons
     }
 } -cleanup {
     ::vad::silero::cleanup
-} -match glob -errorOutput {vad::silero: 44100Hz input*} -result {217 1 217}
+} -match glob -errorOutput {vad::silero: 44100Hz input*} -result {244 1 244}
 
 # In a child process, because the failure it guards against is heap corruption.
 test silero-load-threads "threads load, run and close models at the same time" -constraints sileroReady -body {
@@ -133,8 +133,8 @@ test silero-load-threads "threads load, run and close models at the same time" -
             while {[clock milliseconds] < $end} {
                 set model [ov::load_model -path $path]
                 set request [$model create_request]
-                $request set_input 0 [lrepeat 512 0.0] -type f32 -shape {1 512}
-                $request set_input 2 [lrepeat 256 0.0] -type f32 -shape {2 1 128}
+                $request set_input 0 [lrepeat 576 0.0] -type f32 -shape {1 576}
+                $request set_input 1 [lrepeat 256 0.0] -type f32 -shape {2 1 128}
                 $request infer
                 $request close
                 $model close

@@ -5,6 +5,11 @@
 > the GEC rows are kept only as historical measurements proving the OpenVINO NPU
 > compile path works.
 
+> Correction (2026-12-22): Silero VAD does run on the NPU. The failures below come
+> from the published model's `If` node and open input sizes. The 16 kHz network
+> extracted by `tools/convert-silero-vad.py` compiles and matches the CPU, and
+> Talkie now uses it. The CPU retry and energy threshold fallback are gone.
+
 Measured on the development laptop to decide whether `vad_device = NPU` is
 usable for Silero VAD. The short answer is no: only one of the three bundled
 Silero ONNX files is readable by the OpenVINO ONNX frontend, and that variant

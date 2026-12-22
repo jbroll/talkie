@@ -231,25 +231,10 @@ namespace eval ::engine {
                 # Load Silero VAD if configured
                 if {[info exists config(vad_engine)] && $config(vad_engine) eq "silero"} {
                     source [file join $script_dir vad_silero.tcl]
-                    set vad_model [file join $script_dir .. models vad silero_vad_ifless.onnx]
+                    set vad_model [file join $script_dir .. models vad silero_vad_16k.xml]
                     set vad_device     [expr {[info exists config(vad_device)]        ? $config(vad_device)        : "CPU"}]
                     set vad_thresh     [expr {[info exists config(vad_threshold)]     ? $config(vad_threshold)     : 0.5}]
-                    set vad_end_thresh [expr {[info exists config(vad_end_threshold)] ? $config(vad_end_threshold) : 0.35}]
-                    if {[catch {::vad::silero::init $vad_model $vad_device $vad_thresh $sample_rate $vad_end_thresh} err]} {
-                        puts stderr "Silero VAD init failed on $vad_device: $err"
-                        if {$vad_device ne "CPU"} {
-                            puts stderr "Retrying Silero VAD on CPU..."
-                            if {[catch {::vad::silero::init $vad_model CPU $vad_thresh $sample_rate $vad_end_thresh} err2]} {
-                                puts stderr "Silero VAD CPU fallback failed: $err2 — falling back to energy threshold"
-                                set config(vad_engine) threshold
-                            } else {
-                                set config(vad_device) CPU
-                            }
-                        } else {
-                            puts stderr "Silero VAD failed — falling back to energy threshold"
-                            set config(vad_engine) threshold
-                        }
-                    }
+                    ::vad::silero::init $vad_model $vad_device $vad_thresh $sample_rate
                 }
 
                 if {![file exists $model_path]} {
@@ -711,6 +696,22 @@ namespace eval ::engine {
         }
     }
 
+    # Why the engine is not running, shown again if the user presses Start
+    variable start_error ""
+
+    proc fail {message} {
+        variable start_error $message
+        puts stderr "ERROR: $message"
+        set ::transcribing 0
+        ::audio::display_error $message
+        return false
+    }
+
+    proc running {} {
+        variable processing_worker_name
+        ::worker::exists $processing_worker_name
+    }
+
     # Initialize engine with decoupled audio capture
     proc initialize {} {
         variable recognizer_cmd
@@ -724,8 +725,7 @@ namespace eval ::engine {
 
         # Check if engine is registered
         if {![is_registered $engine_name]} {
-            puts "ERROR: Unknown engine: $engine_name"
-            return false
+            return [fail "Unknown engine: $engine_name"]
         }
 
         set engine_type [get_property $engine_name type]
@@ -736,13 +736,11 @@ namespace eval ::engine {
         # Prepare model path (generic: registry maps engine to config key + model dir)
         set cfg_key [model_config_key $engine_name]
         if {$cfg_key eq "" || ![info exists ::config($cfg_key)]} {
-            puts "ERROR: Unknown engine: $engine_name"
-            return false
+            return [fail "Unknown engine: $engine_name"]
         }
         set model_path [get_model_path $::config($cfg_key)]
         if {$model_path eq "" || ![file exists $model_path]} {
-            puts "ERROR: $engine_name model not found"
-            return false
+            return [fail "$engine_name model not found: $model_path"]
         }
 
         # Step 1: Create processing worker (needs main TID, loads Vosk)
@@ -762,22 +760,16 @@ namespace eval ::engine {
         # comes up and the user can pick a working engine in Settings.
         if {[catch {::worker::send $processing_worker_name [list ::processing::worker::init \
                 $main_tid $engine_name $engine_type $model_path $::device_sample_rate $::script_dir $config_dict]} response]} {
-            puts "ERROR: Speech engine '$engine_name' failed to initialize: $response"
             catch {::worker::destroy $processing_worker_name}
-            return false
+            return [fail "$engine_name did not start: $response"]
         }
 
         # Parse response
         set response_dict [json::json2dict $response]
 
         if {![dict exists $response_dict status] || [dict get $response_dict status] ne "ok"} {
-            if {[dict exists $response_dict error]} {
-                puts "ERROR: Processing worker initialization failed: [dict get $response_dict error]"
-            } else {
-                puts "ERROR: Processing worker initialization failed: $response"
-            }
             ::worker::destroy $processing_worker_name
-            return false
+            return [fail "$engine_name did not start: [dict getdef $response_dict error $response]"]
         }
 
         puts "  [dict get $response_dict message]"
@@ -796,10 +788,9 @@ namespace eval ::engine {
             $::config(input_device) $::device_sample_rate $::device_frames_per_buffer]]
 
         if {[dict get $audio_response status] ne "ok"} {
-            puts "ERROR: Failed to start audio: [dict get $audio_response message]"
             ::worker::destroy $audio_worker_name
             ::worker::destroy $processing_worker_name
-            return false
+            return [fail "Audio input '$::config(input_device)' did not start: [dict get $audio_response message]"]
         }
 
         puts "✓ Audio capture running (decoupled from processing)"

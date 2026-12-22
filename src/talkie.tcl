@@ -139,6 +139,14 @@ proc final_text {text confidence {vosk_ms 0} {duration 0}} {
     $::final config -state disabled
 }
 
+proc error_text {message} {
+    $::final config -state normal
+    $::final tag configure error -foreground #C00000
+    $::final insert end "[clock format [clock seconds] -format "%H:%M:%S"] ERROR: $message\n" error
+    $::final see end
+    $::final config -state disabled
+}
+
 proc partial_text {text} {
     $::partial config -state normal
     $::partial delete 1.0 end

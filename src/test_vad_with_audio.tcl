@@ -7,7 +7,7 @@ lappend ::auto_path [file join $script_dir ov lib ov]
 package require ov
 source [file join $script_dir vad_silero.tcl]
 
-set model_path [file join $script_dir .. models vad silero_vad_ifless.onnx]
+set model_path [file join $script_dir .. models vad silero_vad_16k.xml]
 set wav_path   [file join $script_dir .. models sherpa-onnx \
     sherpa-onnx-streaming-zipformer-en-2023-06-26 test_wavs 1.wav]
 

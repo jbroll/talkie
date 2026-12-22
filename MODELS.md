@@ -61,7 +61,7 @@ Select `whisper-ov` in Settings → Speech Engine. The default model is
 `OpenVINO/whisper-base.en-int8-ov` on HF): on the NPU it decodes the 7 s head
 clip in ~0.38 s and the full 26 s clip in ~0.56 s. Batch engine: buffers the
 utterance, decodes once at end-of-speech. Set `whisperov_device = NPU` to use
-the NPU; CPU remains the fallback. `whisper-large-v3-turbo-int8-ov` stays
+the NPU; the default is the CPU. `whisper-large-v3-turbo-int8-ov` stays
 available as a multilingual opt-in (NPU: ~2.2 s for 26 s audio; CPU ~8.5 s).
 
 The Model dropdown lists whisper-ov models smallest-first with each
@@ -100,6 +100,22 @@ git clone --depth 1 --branch 2026.4.1.0 https://github.com/openvinotoolkit/openv
 make -C src/ov
 ```
 
+## Silero VAD
+
+Talkie loads `models/vad/silero_vad_16k.xml`, the 16 kHz network of Silero VAD
+v6.2.1. It runs on the CPU and the NPU, in under 1 ms per 32 ms of audio on
+either. The published model cannot run on the NPU: it chooses between its 16 kHz
+and 8 kHz networks with an `If` node, and leaves its input sizes open.
+`tools/convert-silero-vad.py` extracts the 16 kHz network with fixed sizes:
+
+```bash
+mkdir -p models/vad
+curl -fL -o models/vad/silero_vad_ifless.onnx \
+  https://raw.githubusercontent.com/snakers4/silero-vad/v6.2.1/src/silero_vad/data/silero_vad_op18_ifless.onnx
+~/pkg/ov-genai-venv/bin/python tools/convert-silero-vad.py \
+  models/vad/silero_vad_ifless.onnx models/vad/silero_vad_16k.xml
+```
+
 ## Vosk
 - `models/vosk/vosk-model-en-us-0.22-lgraph` (streaming, in-process). Emits ALL-CAPS,
   no punctuation; Talkie lowercases and sentence-cases via `textproc`.
@@ -112,5 +128,5 @@ make -C src/ov
   and are left as-is.
 - sherpa-onnx STT runs on **CPU** — the prebuilt sherpa-onnx library has no
   Intel-NPU ASR path. `whisper-ov` is the exception: its OpenVINO GenAI binding
-  runs on the NPU (`whisperov_device = NPU`), with CPU as fallback. The VAD
+  runs on the NPU (`whisperov_device = NPU`). The VAD
   "Device" CPU/NPU option applies to **Silero VAD only**.

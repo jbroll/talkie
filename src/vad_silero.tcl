@@ -1,11 +1,10 @@
 # vad_silero.tcl - Silero VAD module using OpenVINO
 #
-# Model: silero_vad_ifless.onnx (opset 18, no If control flow)
-# Tensor layout:
-#   input 0: "input"  f32 [1, 512]  - audio window (512 samples = 32ms @ 16kHz)
-#   input 1: "sr"     i64 scalar    - sample rate (skip; model is 16kHz-only)
-#   input 2: "state"  f32 [2,1,128] - LSTM state (zeros on first call)
-#   output 0: "output" f32 [1,1]   - speech probability
+# Model: silero_vad_16k.xml, written by tools/convert-silero-vad.py
+#   input 0: "input"  f32 [1, 576]  - last 64 samples of the previous window,
+#                                     then 512 new ones (32ms @ 16kHz)
+#   input 1: "state"  f32 [2,1,128] - LSTM state (zeros on first call)
+#   output 0: "output" f32 [1,1]    - speech probability
 #   output 1: "stateN" f32 [2,1,128] - updated LSTM state
 #
 # Frame accumulation: PortAudio delivers 400 samples/callback (25ms).
@@ -17,14 +16,15 @@
 namespace eval ::vad::silero {
     variable model ""
     variable request ""
-    variable state {}           ;# [2,1,128] = 256 floats, frozen during silence
+    variable state {}           ;# [2,1,128] = 256 floats
     variable accumulator ""     ;# binary int16 accumulator (raw sample rate)
     variable initialized 0
     variable threshold 0.5
-    variable end_threshold 0.35 ;# min prob to commit LSTM state update
 
-    # Fixed model input: 512 samples at 16kHz = 32ms
+    # New samples per inference: 512 at 16kHz = 32ms
     variable window_samples 512
+    variable context_samples 64
+    variable context [lrepeat $context_samples 0.0]
 
     # Set by init based on actual sample rate
     variable raw_per_window 512 ;# raw input samples spanning one 16kHz window
@@ -34,20 +34,16 @@ namespace eval ::vad::silero {
     # see a stable probability and don't mistake "not ready yet" for speech.
     variable last_prob -1.0
 
-    proc init {model_path {device CPU} {threshold_val 0.5} {sample_rate 16000} {end_threshold_val 0.35}} {
+    proc init {model_path {device CPU} {threshold_val 0.5} {sample_rate 16000}} {
         variable model
         variable request
-        variable state
-        variable accumulator
         variable initialized
         variable threshold
-        variable end_threshold
         variable window_samples
         variable raw_per_window
         variable window_bytes
 
         set threshold $threshold_val
-        set end_threshold $end_threshold_val
 
         # Silero needs exactly window_samples at 16kHz. 44100/48000 are not
         # integer multiples of 16000, so accumulate the raw samples spanning one
@@ -63,13 +59,10 @@ namespace eval ::vad::silero {
             set model [ov::load_model -path $model_path -device $device]
             set request [$model create_request]
         } err]} {
-            set hint [expr {$device eq "NPU" ? " (NPU unsupported, using CPU)" : ""}]
-            error "vad::silero::init failed ($device $model_path): $err$hint"
+            error "Silero VAD cannot start on $device: $err"
         }
 
-        # Initialize LSTM state to zeros [2, 1, 128] = 256 floats
-        set state [lrepeat 256 0.0]
-        set accumulator ""
+        reset
         set initialized 1
     }
 
@@ -108,7 +101,8 @@ namespace eval ::vad::silero {
         variable window_bytes
         variable window_samples
         variable last_prob
-        variable end_threshold
+        variable context
+        variable context_samples
 
         if {!$initialized} { return -1.0 }
 
@@ -129,33 +123,30 @@ namespace eval ::vad::silero {
         set audio_floats [_resample_to_float $window $window_samples]
 
         # Run inference
-        $request set_input 0 $audio_floats -type f32 -shape [list 1 $window_samples]
-        $request set_input 2 $state -type f32 -shape {2 1 128}
+        $request set_input 0 [concat $context $audio_floats] -type f32 -shape [list 1 [expr {$context_samples + $window_samples}]]
+        $request set_input 1 $state -type f32 -shape {2 1 128}
         $request infer
+        set context [lrange $audio_floats end-[expr {$context_samples - 1}] end]
+        set state [dict get [$request get_output 1] data]
 
         # Read speech probability
         set out [$request get_output 0]
         set prob [lindex [dict get $out data] 0]
 
-        # Only commit LSTM state when speech is present (prob >= end_threshold).
-        # During silence, state is frozen so it can't drift toward silence-bias
-        # over long quiet periods between utterances.
-        if {$prob >= $end_threshold} {
-            set state_out [$request get_output 1]
-            set state [dict get $state_out data]
-        }
-
         set last_prob $prob
         return $prob
     }
 
-    # Clear the sample accumulator and last_prob without touching LSTM state.
+    # Clear the sample accumulator, context and last_prob, but not the LSTM state.
     # Call when audio has been discontinuous (e.g. after backlog skip) to avoid
     # feeding a window that mixes old and new audio to the model.
     proc flush_accumulator {} {
         variable accumulator
         variable last_prob
+        variable context
+        variable context_samples
         set accumulator ""
+        set context [lrepeat $context_samples 0.0]
         set last_prob -1.0
     }
 
@@ -164,8 +155,11 @@ namespace eval ::vad::silero {
         variable state
         variable accumulator
         variable last_prob
+        variable context
+        variable context_samples
         set state [lrepeat 256 0.0]
         set accumulator ""
+        set context [lrepeat $context_samples 0.0]
         set last_prob -1.0
     }
 
