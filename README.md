@@ -105,6 +105,8 @@ Pipeline: Audio → Processing → Output   (Output also notifies Main for displ
 3. **Output Worker**: killword + utterance-level confidence filtering, `textproc` (spacing/voice-commands/capitalization), then uinput typing. Lowercases ALL-CAPS recognizer output so sentence-casing applies (Parakeet/Moonshine/Whisper/Canary already emit proper case).
 4. **Main Thread**: GUI updates throttled to 5Hz.
 
+A model loads on the processing worker while the window keeps working. `engine::initialize` starts the load and returns, and the worker calls `engine::loaded` when it ends. The audio worker starts only then. A load cannot be interrupted, so a change of engine, model or device during one is applied when it finishes. Start and Stop during a load are remembered in the state file.
+
 ### Engine abstraction
 
 The common contract lives in `src/stt.tcl` (`stt::` namespace): `create`, `process` → `{partial endpoint}`, `final` → `{text confidence}`, `reset`, `destroy`. Each engine's create command returns a recognizer handle, a Tcl command with `process <pcm>`, `final-result`, `reset` and `close`. `process` takes 16-bit mono PCM. `stt::process` and `stt::final` return the handle's dicts unchanged. An engine's package loads when the engine is selected, and `ov` also loads when Silero VAD is selected. Engines are declared in `engine_registry` (`engine.tcl`) with per-engine `endpointing` and `emits_partials`.
@@ -143,7 +145,7 @@ Whisper writes text for noise. The binding drops labels such as `[BLANK_AUDIO]` 
 
 ### Engine and model selection
 
-Selection is engine-first: Settings → Speech Engine picks the engine, and the Model dropdown lists only that engine's directories (`models/vosk`, `models/sherpa-onnx`, `models/whisper-ov`) or, for `whisper-cpp`, the `.bin` files in `models/whisper-cpp`. The model must match the engine's expected layout — a sherpa model under `models/whisper-ov/` will not load, and vice versa. A missing or unloadable model degrades gracefully: the GUI starts with a warning so another engine can be picked.
+Selection is engine-first: Settings → Speech Engine picks the engine, and the Model dropdown lists only that engine's directories (`models/vosk`, `models/sherpa-onnx`, `models/whisper-ov`) or, for `whisper-cpp`, the `.bin` files in `models/whisper-cpp`. The model must match the engine's expected layout — a sherpa model under `models/whisper-ov/` will not load, and vice versa. A missing or unloadable model is shown as an error in the window, and another engine can be picked in Settings.
 
 Within `sherpa-onnx`, behavior is model-driven: the engine inspects the directory and dispatches per the table above (streaming models self-endpoint with live partials; offline models finalize on VAD-silence or partial-stability). `whisper-ov` accepts OpenVINO IR Whisper directories (detected by `openvino_encoder_model.xml`); other GenAI model types are not supported by its binding.
 
@@ -228,6 +230,9 @@ cd src
 ./talkie.sh
 ```
 The GUI window appears. Only one instance runs at a time; additional launches raise the existing window. The startup script configures library paths and pins to P-cores on Intel hybrid CPUs.
+
+### Loading a model
+The status box shows `Loading` and the partial-text line shows the model and the seconds so far. The first start of a model on a GPU or NPU takes longer, because the driver compiles it: seconds on a GPU, minutes for a large Whisper on the NPU. Pressing Start during a load makes Talkie listen as soon as the model is ready.
 
 ### Main window meters
 `Audio` is the live input level; the next readout follows the configured silence detector — `Thr: 25.00` for the energy threshold, `VAD: 0.832` for Silero (dashes until its first inference). It turns green while speech is detected. `Buf` is audio-worker health (`OK` normally). A red `STORM` lamp means one segment has stayed active longer than `vad_storm_seconds` (the VAD is stuck on); it clears when the segment ends. Each result line shows confidence and utterance duration — `(95) [2.3s]: hello there` — and the log mirrors it as `FINAL: (95) (2.3s) hello there`.
@@ -314,7 +319,7 @@ Configuration file: `$XDG_CONFIG_HOME/talkie.conf` or `~/.talkie.conf` (JSON, au
 - **sherpa_modelfile**: model directory under `models/sherpa-onnx/`; the kind (streaming/offline/CTC/whisper/...) is auto-detected.
 - **sherpa_num_threads**: CPU threads for sherpa inference (default 4). Strongly affects offline decode latency on multi-core machines.
 - **whisperov_modelfile** / **whisperov_device**: whisper-ov model directory (default `whisper-base.en-int8-ov`) and `CPU`/`NPU` device.
-- **whispercpp_modelfile** / **whispercpp_device** / **whispercpp_num_threads**: model file under `models/whisper-cpp/`, `CPU` or `GPU` (default `CPU`), and CPU threads (default 4). The first start of a model on a GPU can take 5 to 20 seconds while the driver prepares it; later starts take about 1 to 2.
+- **whispercpp_modelfile** / **whispercpp_device** / **whispercpp_num_threads**: model file under `models/whisper-cpp/`, `CPU` (default) or the name of a GPU as listed in Settings; `GPU` means the first one. A GPU needs its Vulkan driver installed, and CPU threads (default 4). The first start of a model on a GPU can take 5 to 20 seconds while the driver prepares it; later starts take about 1 to 2.
 - **ov_cache_dir**: OpenVINO compiled-model cache (default `~/.cache/talkie/ov`); makes repeat NPU loads seconds instead of minutes. Warm with `tools/precompile-whisper.tcl`.
 - **vad_engine**: `"threshold"` (energy) or `"silero"`. **vad_device**: `CPU`/`NPU` (Silero only). **vad_threshold** / **vad_end_threshold**: Silero Schmitt-trigger thresholds.
 - **vad_storm_seconds**: a segment active longer than this (default 30s) lights the red STORM lamp in the meter row and logs `VAD-STORM` once; clearing on segment end. VAD decisions are otherwise logged on state change only (see `~/.talkie.log`).

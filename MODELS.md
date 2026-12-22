@@ -71,7 +71,7 @@ config value stays a plain directory name.
 ### NPU compile cache
 
 Loading a model on the NPU compiles it for the device: minutes for a large
-Whisper (large-v3 compiles in ~2 min), freezing the UI while it runs. The
+Whisper (large-v3 compiles in ~2 min). The
 compiled graph is cached on disk so repeat loads take seconds (large-v3:
 ~17 s from cache; base.en: ~2 s). The cache lives at
 `$XDG_CACHE_HOME/talkie/ov` (default `~/.cache/talkie/ov`), configured via
@@ -102,8 +102,8 @@ make -C src/ov
 
 ## whisper-cpp (whisper.cpp, in-process)
 
-Select `whisper-cpp` in Settings → Speech Engine, and `GPU` as its Device to use
-an NVIDIA, AMD or Intel GPU through Vulkan. Models are single `.bin` files; the
+Select `whisper-cpp` in Settings → Speech Engine, and pick your
+NVIDIA, AMD or Intel GPU by name as its Device. It runs through Vulkan. Models are single `.bin` files; the
 binding tells Parakeet from Whisper by the file header.
 
 ```bash

@@ -37,6 +37,7 @@ namespace eval ::audio {
     }
 
     proc start_transcription {} {
+        if {$::engine_loading} { return [::engine::listen_when_ready 1] }
         ::engine::set_transcribing 1
         ::output::reset_textproc
 
@@ -65,18 +66,7 @@ namespace eval ::audio {
         set ::buffer_health 0
         set ::buffer_overflows 0
 
-        if {![::engine::initialize]} {
-            puts "Failed to initialize speech engine"
-            return false
-        }
-
-        set ::transcribing [state_load]
-
-        if {$::transcribing} {
-            start_transcription
-        }
-
-        return true
+        ::engine::initialize [state_load]
     }
 
     proc restart_audio_stream {} {

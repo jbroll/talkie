@@ -34,7 +34,6 @@ foreach {name args expected} {
     path      {}                               {missing -path}
     rate      {-path x -rate 0}                {invalid -rate}
     threads   {-path x -threads 0}             {invalid -threads}
-    device    {-path x -device NPU}            {unknown device "NPU": must be CPU or GPU}
     option    {-path x -colour red}            {unknown option -colour}
     missing   {-path /nonexistent}             {cannot load /nonexistent on CPU: not a whisper.cpp model file}
 } {
@@ -75,6 +74,17 @@ foreach {model text} {parakeet {*sample voice recording*} whisper {*sample voice
 }
 
 # Whisper base.en writes "you" for silence, which cannot be told from a spoken one.
+test devices "each listed GPU can be chosen by name" -constraints gpu -body {
+    set names [lassign [whispercpp::devices] first]
+    list $first [expr {[llength $names] > 0}] [lsort -unique [lmap name $names {
+        string match {*sample voice recording*} [transcribe $clip -path $parakeet -device $name]
+    }]]
+} -result {CPU 1 1}
+
+test device-missing "a GPU that is not there is an error, not another GPU" -constraints gpu -body {
+    whispercpp::create -path $parakeet -device "Voodoo 2"
+} -returnCodes error -match glob -result {*on Voodoo 2: this device was not found}
+
 test silence {Parakeet gives no text for silence} -constraints parakeet -body {
     transcribe [string repeat \0 [expr {2 * 44100 * 2}]] -path $parakeet
 } -result {text {} confidence 100}

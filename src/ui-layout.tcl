@@ -48,8 +48,15 @@ set ::vad_devices {CPU NPU}
 # Available whisper-ov devices
 set ::whisperov_devices {CPU NPU GPU}
 
-# Available whisper-cpp devices; GPU is any graphics card with a Vulkan driver
-set ::whispercpp_devices {CPU GPU}
+# The CPU and each GPU by name, read from the drivers when Settings opens
+set ::whispercpp_devices {CPU}
+proc refresh_whispercpp_devices {} {
+    set lib [file join $::script_dir whispercpp lib whispercpp]
+    if {$lib ni $::auto_path} { lappend ::auto_path $lib }
+    if {[catch { package require whispercpp; set ::whispercpp_devices [whispercpp::devices] } err]} {
+        puts stderr "ERROR: cannot list whisper-cpp devices: $err"
+    }
+}
 
 # The global configuration array with the defaults
 #
@@ -93,8 +100,15 @@ proc health_label { value } {
 # Health status colors: 0=good (green), 1=warning (yellow), 2=critical (red)
 set HealthColors { { 0 1 2 } { lightgreen yellow #FF6B6B } }
 
-set TranscribingStateLabel { Idle Transcribing }
-set TranscribingStateColor { pink lightgreen }
+# What the status label shows: 0 idle, 1 transcribing, 2 loading a model
+set RunStateLabel { Idle Transcribing Loading }
+set RunStateColor { pink lightgreen khaki }
+if {![info exists ::engine_loading]} { set ::engine_loading 0 }
+proc update_run_state {args} { set ::run_state [expr {$::engine_loading ? 2 : !!$::transcribing}] }
+update_run_state
+trace add variable ::transcribing write update_run_state
+trace add variable ::engine_loading write update_run_state
+
 set TranscribingButtonLabel { Start "Stop " }
 
 # Speech detection indicator
@@ -126,7 +140,7 @@ grid [row .w -sticky news {
     -sticky news
     -label.pady 12
 
-    @ Transcribing -text :transcribing@TranscribingStateLabel  -bg :transcribing@TranscribingStateColor -width 15
+    @ Transcribing -text :run_state@RunStateLabel  -bg :run_state@RunStateColor -width 15
     ! Start        -text :transcribing@TranscribingButtonLabel -command "if {\$::transcribing} { audio::stop_transcription } else { audio::start_transcription }"         -width 15
     @ Audio: -text :audiolevel!audiolevel -bg :audiolevel&AudioRanges   -width 13
     @ "" -text :vad_meter!vad_meter_label -bg :is_speech@SpeechStatusColor -width 11
@@ -171,6 +185,7 @@ proc build_config_spec {} {
         lappend config_spec @ "Model" x ? config(whisperov_modelfile) -listvariable whisperov_model_files &
         lappend config_spec @ "Device" x ? config(whisperov_device) -listvariable whisperov_devices &
     } elseif {$::config(speech_engine) eq "whisper-cpp"} {
+        refresh_whispercpp_devices
         lappend config_spec @ "Threads" @ :config(whispercpp_num_threads) -width 10 <--> config(whispercpp_num_threads) -from 1 -to 16 &
         lappend config_spec @ "Model" x ? config(whispercpp_modelfile) -listvariable whispercpp_model_files &
         lappend config_spec @ "Device" x ? config(whispercpp_device) -listvariable whispercpp_devices &

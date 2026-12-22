@@ -1,0 +1,116 @@
+#!/usr/bin/env tclsh
+# engine_start.test - engines load in the background, and one that cannot start is shown.
+package require tcltest
+namespace import ::tcltest::*
+
+testConstraint tk [expr {![catch {package require Tk}]}]
+
+# A child process, because the test needs the real window, traces and engine code.
+proc run_app {config script} {
+    exec timeout 30 [info nameofexecutable] << [string map [list @SRC@ [list [file dirname $::here]] @CONFIG@ $config @SCRIPT@ $script] {
+        set script_dir @SRC@
+        lappend auto_path $env(HOME)/.local/lib/tcllib2.0 $env(HOME)/pkg/install/lib/thread3.0.5
+        ::tcl::tm::path add [file join $env(HOME) lib tcl8 site-tcl]
+        package require jbr::unix
+        package require json
+        package require json::write
+        package require Tk
+        foreach f {worker config ui-layout engine audio} { source [file join $script_dir $f.tcl] }
+        # Only the window procs from talkie.tcl, which starts the app when sourced
+        set src [cat [file join $script_dir talkie.tcl]]
+        foreach p {error_text partial_text} { eval [lindex [regexp -inline "proc $p .*?\n\}\n" $src] 0] }
+        proc get_model_path {f} { file join $::script_dir .. models whisper-ov $f }
+        namespace eval ::output { proc reset_textproc {} {} ; proc tid {} { thread::id } }
+        set ::saved {}
+        proc state_save {v} { lappend ::saved $v }
+        proc config_save {args} {}
+        array set ::config {input_device none speech_engine whisper-ov
+            whisperov_modelfile whisper-base.en-int8-ov vad_engine silero vad_device CPU @CONFIG@}
+        array set ::config {sherpa_modelfile x vosk_modelfile x typing_delay_ms 5 confidence_threshold 0
+            whisperov_device CPU}
+        set device_sample_rate 16000
+        set device_frames_per_buffer 400
+        set audio_chunk_seconds 0.025
+        proc labels {} { lmap w [winfo children .w] {
+            if {[winfo class $w] ne "Label" || [$w cget -text] ni {Idle Transcribing Loading}} continue
+            $w cget -text } }
+        config_trace
+        proc wait_loaded {} { while {$::engine_loading} { vwait ::engine_loading } ; update }
+        @SCRIPT@
+        exit
+    }] 2>@1
+}
+set here [file dirname [file normalize [info script]]]
+
+test silero-failure-shown "a Silero device that cannot load is shown and stops listening" -constraints tk -body {
+    run_app {vad_device NODEVICE} {
+        set started [::engine::initialize]
+        wait_loaded
+        puts "RESULT $started $::transcribing [labels] [regexp -all {ERROR: whisper-ov did not start: Silero VAD cannot start on NODEVICE} [$::final get 1.0 end]]"
+        set ::transcribing 1
+        update
+        puts "RESULT $::transcribing [labels] [regexp -all {ERROR: whisper-ov did not start} [$::final get 1.0 end]] [lindex $::saved end]"
+    }
+} -match glob -result "*RESULT true 0 Idle 1\nRESULT 0 Idle 2 0"
+
+# The audio worker is replaced, so no microphone is opened.
+set fake_audio {
+    set ::engine::audio_worker_script {
+        namespace eval ::audio::worker {
+            proc init {args} {}
+            proc start_audio {args} { return {status ok} }
+            proc close {} {}
+        }
+    }
+}
+
+test load-in-background "the window works during a load, and Start is remembered" -constraints tk -body {
+    run_app {vad_engine threshold} [string map [list @FAKE@ $fake_audio] {
+        @FAKE@
+        set began [clock milliseconds]
+        ::engine::initialize
+        set returned [expr {[clock milliseconds] - $began}]
+        update
+        puts "RESULT [expr {$returned < 300}] $::engine_loading [labels] [string trim [$::partial get 1.0 end]]"
+        ::audio::start_transcription
+        update
+        puts "RESULT $::transcribing [lindex $::saved end] [labels] [string trim [$::partial get 1.0 end]]"
+        wait_loaded
+        puts "RESULT $::transcribing [lindex $::saved end] [labels] <[string trim [$::partial get 1.0 end]]> [::engine::running]"
+    }]
+} -match glob -result "*RESULT 1 1 Loading Loading whisper-base.en-int8-ov*.
+RESULT 0 1 Loading Loading whisper-base.en-int8-ov*. Listening starts when ready.
+*RESULT 1 1 Transcribing <> 1*"
+
+test stop-during-load "Stop during a load cancels listening" -constraints tk -body {
+    run_app {vad_engine threshold} [string map [list @FAKE@ $fake_audio] {
+        @FAKE@
+        ::engine::initialize 1
+        set ::transcribing 0
+        wait_loaded
+        puts "RESULT $::transcribing [lindex $::saved end] [labels] [::engine::running]"
+    }]
+} -match glob -result "*RESULT 0 0 Idle 1*"
+
+test change-during-load "a model chosen during a load replaces it, and listening resumes" -constraints tk -body {
+    run_app {vad_engine threshold} [string map [list @FAKE@ $fake_audio] {
+        @FAKE@
+        ::engine::initialize 1
+        set ::config(whisperov_modelfile) whisper-tiny.en-int8-ov
+        puts "RESULT [string trim [$::partial get 1.0 end]]"
+        wait_loaded
+        puts "RESULT $::transcribing [labels] $::engine::load_label [::engine::running]"
+    }]
+} -match glob -result "*RESULT Loading whisper-base.en-int8-ov*. Next: whisper-tiny.en-int8-ov. Listening*RESULT 1 Transcribing whisper-tiny.en-int8-ov 1*"
+
+test quit-during-load "quitting does not wait for the model" -constraints tk -body {
+    run_app {vad_engine threshold} {
+        ::engine::initialize
+        after 300 {set ::go 1}; vwait ::go
+        set began [clock milliseconds]
+        ::engine::cleanup
+        puts "RESULT $::engine_loading [expr {[clock milliseconds] - $began < 100}]"
+    }
+} -match glob -result "*RESULT 1 1"
+
+cleanupTests

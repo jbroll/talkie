@@ -11,16 +11,13 @@ proc config_init {} {
     ::audio::refresh_devices
 
     # Initialize pipeline: Output → Engine
-    # Order matters: the processing worker needs the output thread ID
+    # Order matters: the engine connects to the output worker once its model is loaded
     ::output::initialize
 
     # A failed speech engine must not abort startup — bring the GUI up anyway
     # so the user can choose a working engine in Settings.
     if {[::audio::initialize]} {
-        # Connect engine to output worker (Processing → Output pipeline)
-        ::engine::set_output_tid [::output::tid]
         ::output::sync_config
-        puts "Pipeline connected: Processing → Output"
     } else {
         puts "WARNING: speech engine '[set ::config(speech_engine)]' unavailable — open Settings to choose another (e.g. sherpa-onnx or vosk)."
     }
@@ -236,46 +233,9 @@ proc calibrate_apply_threshold {noise speech noise_expected speech_expected} {
     return [dict create ok 1 result $result]
 }
 
-proc config_engine_change {args} {
-    # Hot-swap engine without restart
-    # Stop transcription first to avoid race conditions
-    set was_transcribing $::transcribing
-    if {$was_transcribing} {
-        set ::transcribing false
-        after 100  ;# Give audio callback time to finish
-    }
+proc config_engine_change {args} { ::engine::restart }
 
-    ::engine::cleanup
-    ::engine::initialize
-
-    # Reconnect output worker to the new processing thread
-    ::engine::set_output_tid [::output::tid]
-
-    # Restore transcription state if it was active
-    if {$was_transcribing} {
-        set ::transcribing true
-    }
-}
-
-proc config_model_change {args} {
-    # Stop transcription during model change
-    set was_transcribing $::transcribing
-    if {$was_transcribing} {
-        set ::transcribing false
-        after 100  ;# Give audio callback time to finish
-    }
-
-    ::engine::cleanup
-    ::engine::initialize
-
-    # Reconnect output worker to the new processing thread
-    ::engine::set_output_tid [::output::tid]
-
-    # Restore transcription state
-    if {$was_transcribing} {
-        set ::transcribing true
-    }
-}
+proc config_model_change {args} { ::engine::restart }
 
 proc config_typing_delay_change {args} {
     if {[info exists ::config(typing_delay_ms)]} {
@@ -301,6 +261,12 @@ proc config_input_device_change {args} {
 
 
 proc state_transcribing_change {args} {
+    if {$::engine_loading} {
+        set listen $::transcribing
+        set ::transcribing 0
+        ::engine::listen_when_ready $listen
+        return
+    }
     if {$::transcribing && ![::engine::running]} {
         set ::transcribing 0
         state_save 0

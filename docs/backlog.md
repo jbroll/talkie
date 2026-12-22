@@ -39,10 +39,3 @@ test: 84 ordinary results also exceed 9.
 New users need a walkthrough for giving Talkie access to their input devices.
 Cover choosing and testing a microphone, and access to `/dev/uinput`, which
 Talkie types through. Some systems allow only root to open it.
-
-## Window freezes while a model loads
-
-The main thread waits for the processing worker to start. The first start of a
-`whisper-cpp` model on a GPU took 16 s on an RTX 4070, while the driver compiled
-shaders, and an NPU compile can take minutes. Load in the background and show
-that Talkie is getting ready.

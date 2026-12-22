@@ -73,6 +73,8 @@ proc quit {} {
     try { ::output::cleanup } on error message {}
     try { ::engine::cleanup } on error message {}
     try { pa::terminate } on error message {}
+    # exit unloads libraries, and OpenVINO crashes if it is still loading a model
+    if {$::engine_loading} { exec kill [pid] }
     exit
 }
 

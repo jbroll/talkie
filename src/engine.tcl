@@ -717,105 +717,160 @@ namespace eval ::engine {
 
     proc running {} {
         variable processing_worker_name
-        ::worker::exists $processing_worker_name
+        expr {!$::engine_loading && [::worker::exists $processing_worker_name]}
     }
 
-    # Initialize engine with decoupled audio capture
-    proc initialize {} {
-        variable recognizer_cmd
+    # 1 while a model loads; the status label shows it
+    set ::engine_loading 0
+    variable listen 0        ;# start listening once the model is ready
+    variable reload 0        ;# the settings changed during a load
+    variable load_timer ""
+
+    # Remembers Start or Stop during a load. The saved state holds the request
+    # too, because the state file watcher reads it back.
+    proc listen_when_ready {value} {
+        variable listen [expr {!!$value}]
+        state_save $listen
+        show_loading
+    }
+
+    # Stops the engine and loads the one now configured, then listens again if it was listening.
+    proc restart {} {
+        variable listen
+        set resume [expr {$::engine_loading ? $listen : $::transcribing}]
+        if {$::transcribing} {
+            set ::transcribing 0
+            after 100  ;# Give audio callback time to finish
+        }
+        if {!$::engine_loading} { cleanup }
+        initialize $resume
+    }
+
+    # Starts loading the configured model on the processing worker and returns.
+    # Loading can take minutes, and `loaded` finishes the start. A load cannot be
+    # interrupted, so a change of settings during one is applied when it ends.
+    # Returns false when the load could not begin.
+    proc initialize {{resume 0}} {
         variable engine_name
-        variable audio_worker_name
         variable processing_worker_name
-        variable audio_worker_script
         variable processing_worker_script
+        variable reload
+        variable load_label
+        variable load_started
 
+        if {$::engine_loading} {
+            set reload 1
+            listen_when_ready $resume
+            return true
+        }
         set engine_name $::config(speech_engine)
-
-        # Check if engine is registered
-        if {![is_registered $engine_name]} {
-            return [fail "Unknown engine: $engine_name"]
-        }
-
-        set engine_type [get_property $engine_name type]
-        set main_tid [thread::id]
-
-        puts "Initializing $engine_name engine (type: $engine_type) with decoupled audio..."
-
-        # Prepare model path (generic: registry maps engine to config key + model dir)
         set cfg_key [model_config_key $engine_name]
-        if {$cfg_key eq "" || ![info exists ::config($cfg_key)]} {
+        if {![is_registered $engine_name] || $cfg_key eq "" || ![info exists ::config($cfg_key)]} {
             return [fail "Unknown engine: $engine_name"]
         }
+        set engine_type [get_property $engine_name type]
         set model_path [get_model_path $::config($cfg_key)]
         if {$model_path eq "" || ![file exists $model_path]} {
             return [fail "$engine_name model not found: $model_path"]
         }
 
-        # Step 1: Create processing worker (needs main TID, loads Vosk)
-        puts "Creating processing worker..."
-        set processing_tid [::worker::create $processing_worker_name $processing_worker_script]
-        puts "  Processing thread: $processing_tid"
+        puts "Loading $engine_name engine (type: $engine_type), model $model_path"
+        set load_label $::config($cfg_key)
+        set load_started [clock seconds]
+        set ::engine_loading 1
+        set ::transcribing 0
+        listen_when_ready $resume
 
-        # Convert config array to dict for passing to worker
-        # Include audio_chunk_seconds which is a separate global
+        ::worker::create $processing_worker_name $processing_worker_script
         set config_dict [array get ::config]
         lappend config_dict audio_chunk_seconds $::audio_chunk_seconds
         lappend config_dict endpointing [get_property $engine_name endpointing]
+        set init [list ::processing::worker::init [thread::id] $engine_name $engine_type $model_path \
+            $::device_sample_rate $::script_dir $config_dict]
+        ::worker::send_async $processing_worker_name [string map [list @INIT@ $init @MAIN@ [thread::id]] {
+            set code [catch {@INIT@} result]
+            thread::send -async @MAIN@ [list ::engine::loaded $code $result]
+        }]
+        return true
+    }
 
-        # Initialize processing worker with engine
-        # The worker init may THROW (e.g. a model that fails to load).
-        # Treat any failure as a graceful "engine unavailable" so the GUI still
-        # comes up and the user can pick a working engine in Settings.
-        if {[catch {::worker::send $processing_worker_name [list ::processing::worker::init \
-                $main_tid $engine_name $engine_type $model_path $::device_sample_rate $::script_dir $config_dict]} response]} {
-            catch {::worker::destroy $processing_worker_name}
-            return [fail "$engine_name did not start: $response"]
+    proc loading_text {} {
+        variable load_label
+        variable load_started
+        variable listen
+        variable reload
+        set seconds [expr {[clock seconds] - $load_started}]
+        set text "Loading $load_label"
+        if {$seconds > 0} { append text ", $seconds s" }
+        if {$reload} {
+            append text ". Next: $::config([model_config_key $::config(speech_engine)])"
+        } elseif {$seconds >= 5} { append text ". The first start takes longer" }
+        if {$listen} { append text ". Listening starts when ready" }
+        return $text.
+    }
+
+    proc show_loading {} {
+        variable load_timer
+        after cancel $load_timer
+        if {!$::engine_loading} return
+        ::audio::display_partial [loading_text]
+        set load_timer [after 1000 ::engine::show_loading]
+    }
+
+    # The processing worker finished loading: start the audio, or show why it failed.
+    proc loaded {code result} {
+        variable engine_name
+        variable audio_worker_name
+        variable audio_worker_script
+        variable processing_worker_name
+        variable load_started
+        variable reload
+        variable listen
+
+        set ::engine_loading 0
+        show_loading
+        ::audio::display_partial ""
+
+        if {$reload} {
+            set reload 0
+            cleanup
+            return [initialize $listen]
         }
-
-        # Parse response
-        set response_dict [json::json2dict $response]
-
-        if {![dict exists $response_dict status] || [dict get $response_dict status] ne "ok"} {
+        if {!$code} {
+            set response [json::json2dict $result]
+            if {[dict get $response status] ne "ok"} {
+                set code 1
+                set result [dict getdef $response error $result]
+            }
+        }
+        if {$code} {
             ::worker::destroy $processing_worker_name
-            return [fail "$engine_name did not start: [dict getdef $response_dict error $response]"]
+            return [fail "$engine_name did not start: $result"]
         }
+        puts "$engine_name ready after [expr {[clock seconds] - $load_started}] s"
 
-        puts "  [dict get $response_dict message]"
-
-        # Step 2: Create audio worker (needs processing TID)
-        puts "Creating audio worker..."
-        set audio_tid [::worker::create $audio_worker_name $audio_worker_script]
-        puts "  Audio thread: $audio_tid"
-
-        # Initialize audio worker with processing thread ID
-        ::worker::send $audio_worker_name [list ::audio::worker::init $processing_tid $::script_dir]
-
-        # Step 3: Start audio stream on audio worker
-        puts "Starting audio stream..."
+        ::worker::create $audio_worker_name $audio_worker_script
+        ::worker::send $audio_worker_name [list ::audio::worker::init \
+            [::worker::tid $processing_worker_name] $::script_dir]
         set audio_response [::worker::send $audio_worker_name [list ::audio::worker::start_audio \
             $::config(input_device) $::device_sample_rate $::device_frames_per_buffer]]
-
         if {[dict get $audio_response status] ne "ok"} {
             ::worker::destroy $audio_worker_name
             ::worker::destroy $processing_worker_name
             return [fail "Audio input '$::config(input_device)' did not start: [dict get $audio_response message]"]
         }
+        puts "✓ Audio capture running (decoupled from processing), $::device_sample_rate Hz"
 
-        puts "✓ Audio capture running (decoupled from processing)"
-        puts "  Main thread: $main_tid"
-        puts "  Model path: $model_path"
-        puts "  Sample rate: $::device_sample_rate"
-
-        # Start health monitoring for frozen stream detection
+        set_output_tid [::output::tid]
         start_health_monitoring
-
+        if {$listen} { set ::transcribing 1 }
         return true
     }
 
     # Set transcribing state on processing worker
     proc set_transcribing {value} {
         variable processing_worker_name
-        if {[::worker::exists $processing_worker_name]} {
+        if {[running]} {
             ::worker::send_async $processing_worker_name [list ::processing::worker::set_transcribing $value]
         }
     }
@@ -874,8 +929,8 @@ namespace eval ::engine {
         # Stop health monitoring
         stop_health_monitoring
 
-        # Safety check - if engine_name is empty, nothing to cleanup
-        if {$engine_name eq ""} {
+        # A worker that is loading cannot answer; quitting must not wait for it
+        if {$engine_name eq "" || $::engine_loading} {
             return
         }
 

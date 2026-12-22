@@ -57,18 +57,38 @@ static void load_backends() {
     });
 }
 
-/* whisper.cpp uses the CPU without an error when it cannot open the GPU, so open it here first. */
-static void require_gpu() {
+struct Gpu { ggml_backend_dev_t dev; std::string name; };
+
+/* In whisper.cpp's own order, which gpu_device counts in. A second card of the same model gets " (2)". */
+static std::vector<Gpu> list_gpus() {
+    load_backends();
+    std::vector<Gpu> gpus;
     for (size_t i = 0; i < ggml_backend_dev_count(); i++) {
         ggml_backend_dev_t dev = ggml_backend_dev_get(i);
         enum ggml_backend_dev_type type = ggml_backend_dev_type(dev);
         if (type != GGML_BACKEND_DEVICE_TYPE_GPU && type != GGML_BACKEND_DEVICE_TYPE_IGPU) continue;
-        ggml_backend_t backend = ggml_backend_dev_init(dev, NULL);
+        std::string model = ggml_backend_dev_description(dev), name = model;
+        for (int n = 2; std::any_of(gpus.begin(), gpus.end(), [&](const Gpu &g) { return g.name == name; }); n++)
+            name = model + " (" + std::to_string(n) + ")";
+        gpus.push_back({dev, name});
+    }
+    return gpus;
+}
+
+/* Returns the index of the named GPU, or -1 for the CPU. "GPU" is the first one.
+   whisper.cpp uses the CPU without an error when it cannot open a GPU, so open it here first. */
+static int find_device(const std::string &device) {
+    if (device == "CPU") return -1;
+    std::vector<Gpu> gpus = list_gpus();
+    if (gpus.empty()) throw std::runtime_error("no GPU with a Vulkan driver found");
+    for (size_t i = 0; i < gpus.size(); i++) {
+        if (device != "GPU" && device != gpus[i].name) continue;
+        ggml_backend_t backend = ggml_backend_dev_init(gpus[i].dev, NULL);
         if (!backend) throw failure("cannot open the GPU");
         ggml_backend_free(backend);
-        return;
+        return (int)i;
     }
-    throw std::runtime_error("no GPU with a Vulkan driver found");
+    throw std::runtime_error("this device was not found");
 }
 
 /* Both formats start with the ggml magic. The seventh word is Parakeet's mel
@@ -99,26 +119,28 @@ static std::string strip_labels(const std::string &text) {
 
 class GgmlRecognizer : public BatchRecognizer {
 public:
-    GgmlRecognizer(const std::string &path, int rate, bool gpu, int threads, const std::string &language)
+    GgmlRecognizer(const std::string &path, int rate, const std::string &device, int threads, const std::string &language)
         : BatchRecognizer(rate, RATE), whisper_(NULL, whisper_free), parakeet_(NULL, parakeet_free),
           threads_(threads), language_(language) {
         bool parakeet = is_parakeet(path);
         load_backends();
-        if (gpu) require_gpu();
+        int gpu = find_device(device);
         if (parakeet) {
             parakeet_context_params params = parakeet_context_default_params();
-            params.use_gpu = gpu;
+            params.use_gpu = gpu >= 0;
+            params.gpu_device = std::max(gpu, 0);
             parakeet_.reset(parakeet_init_from_file_with_params(path.c_str(), params));
         } else {
             if (whisper_lang_id(language.c_str()) < 0) throw std::runtime_error("unknown language " + language);
             whisper_context_params params = whisper_context_default_params();
-            params.use_gpu = gpu;
+            params.use_gpu = gpu >= 0;
+            params.gpu_device = std::max(gpu, 0);
             whisper_.reset(whisper_init_from_file_with_params(path.c_str(), params));
         }
         if (!whisper_ && !parakeet_) throw failure("whisper.cpp rejected the model");
         /* The GPU driver compiles shaders on first use, some only for longer audio. */
         std::string ignored;
-        if (gpu) for (int seconds : {1, 12}) decode(std::vector<float>(seconds * RATE), ignored);
+        if (gpu >= 0) for (int seconds : {1, 12}) decode(std::vector<float>(seconds * RATE), ignored);
     }
 
 protected:
@@ -157,7 +179,7 @@ private:
     std::string language_;
 };
 
-/* Tcl command: whispercpp::create -path <file> ?-rate hz? ?-device CPU|GPU? ?-threads n? ?-language code? */
+/* Tcl command: whispercpp::create -path <file> ?-rate hz? ?-device CPU|GPU|name? ?-threads n? ?-language code? */
 static int WhisperCppCreateCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[]) try {
     (void)cd;
     std::string path, device = "CPU", language = "en";
@@ -168,17 +190,27 @@ static int WhisperCppCreateCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_
     if (path.empty()) { Tcl_AppendResult(interp, "missing -path", NULL); return TCL_ERROR; }
     if (rate <= 0) { Tcl_AppendResult(interp, "invalid -rate", NULL); return TCL_ERROR; }
     if (threads <= 0) { Tcl_AppendResult(interp, "invalid -threads", NULL); return TCL_ERROR; }
-    if (device != "CPU" && device != "GPU") {
-        Tcl_AppendResult(interp, "unknown device \"", device.c_str(), "\": must be CPU or GPU", NULL);
-        return TCL_ERROR;
-    }
     try {
         return recognizer_command(interp, "whispercpp_recognizer",
-                                  new GgmlRecognizer(path, rate, device == "GPU", threads, language));
+                                  new GgmlRecognizer(path, rate, device, threads, language));
     } catch (...) {
         Tcl_AppendResult(interp, "cannot load ", path.c_str(), " on ", device.c_str(), ": ", NULL);
         return exception_error(interp);
     }
+} catch (...) {
+    return exception_error(interp);
+}
+
+/* Tcl command: whispercpp::devices - CPU and the name of each GPU */
+static int DevicesCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[]) try {
+    (void)cd;
+    if (objc != 1) { Tcl_WrongNumArgs(interp, 1, objv, NULL); return TCL_ERROR; }
+    std::vector<Gpu> gpus = list_gpus();
+    Tcl_Obj *names = Tcl_NewListObj(0, NULL);
+    Tcl_ListObjAppendElement(NULL, names, Tcl_NewStringObj("CPU", -1));
+    for (const Gpu &gpu : gpus) Tcl_ListObjAppendElement(NULL, names, Tcl_NewStringObj(gpu.name.c_str(), -1));
+    Tcl_SetObjResult(interp, names);
+    return TCL_OK;
 } catch (...) {
     return exception_error(interp);
 }
@@ -197,6 +229,7 @@ static int StripLabelsCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *
 
 critcl::cinit {
     Tcl_CreateObjCommand(interp, "whispercpp::create", WhisperCppCreateCmd, NULL, NULL);
+    Tcl_CreateObjCommand(interp, "whispercpp::devices", DevicesCmd, NULL, NULL);
     Tcl_CreateObjCommand(interp, "whispercpp::strip_labels", StripLabelsCmd, NULL, NULL);
 } ""
 
