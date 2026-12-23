@@ -123,7 +123,7 @@
 - [ ] **Step 1:** Write `download.test` against a local Tcl HTTP server: `file-model`, `folder-model`, `wrong-checksum`, `http-404`, `cancelled`, `no-downloader` (`PATH` without `curl` and `wget`; message has the folder and URL), `wget-only`, `partial-not-listed`.
 - [ ] **Step 2:** Implement with `open |[list curl ...]` and `fileevent`, so the window keeps working. Hash with `sha256sum`. Take progress from the size of the `.part` file. Quit cancels.
 - [ ] **Step 3:** Fill the table for the spec's four models. Revisions: `OpenVINO/whisper-base.en-int8-ov` `3b292a83752fbfcad0bd6384bcf71d0b1fc4fe74`, `OpenVINO/whisper-tiny.en-int8-ov` `5b32d1ceafd990018579cb0501ee0623865feb8f`, `ggml-org/parakeet-GGUF` `35156454d1a39de06863303dd209fd2bed6ee079`, `ggerganov/whisper.cpp` `5359861c739e955e79d9a303bcbc70fb988958b1`. Compute checksums from the files at those revisions.
-- [ ] **Step 4:** Settings lists them after the installed models as `<name> (download, 84 MB)`. A missing configured model that is in the table shows its name, its size and a Download button. Tests: `settings-lists-downloads`, `missing-model-offers-download`, `missing-unknown-model-is-an-error`, `nothing-downloads-without-a-click`.
+- [ ] **Step 4:** Settings lists them after the installed models as `<name> (download, 85 MB)`. A missing configured model that is in the table shows its name, its size and a Download button. Tests: `settings-lists-downloads`, `missing-model-offers-download`, `missing-unknown-model-is-an-error`, `nothing-downloads-without-a-click`.
 - [ ] **Step 5:** Full suite exits 0. Commit `feat: download models from Settings`.
 
 ### Task 6: About window

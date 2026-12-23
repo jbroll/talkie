@@ -42,8 +42,8 @@ SHA-256, and URLs pinned to a Hugging Face commit. First entries:
 
 | Engine | Model | Size |
 |---|---|---|
-| `whisper-ov` | `whisper-base.en-int8-ov` (the kit's default) | 84 MB |
-| `whisper-ov` | `whisper-tiny.en-int8-ov` | 48 MB |
+| `whisper-ov` | `whisper-base.en-int8-ov` (the kit's default) | 85 MB |
+| `whisper-ov` | `whisper-tiny.en-int8-ov` | 49 MB |
 | `whisper-cpp` | `ggml-parakeet-tdt-0.6b-v3-q8_0.bin` | 669 MB |
 | `whisper-cpp` | `ggml-base.en.bin` | 148 MB |
 
@@ -73,7 +73,7 @@ SHA-256, and URLs pinned to a Hugging Face commit. First entries:
   (`$ORIGIN`). The kit does not set `LD_LIBRARY_PATH`, so programs it starts are
   unaffected.
 - **Choosing a model.** Settings lists downloadable models after the installed
-  ones, marked `(download, 84 MB)`. Choosing one downloads it, shows progress in
+  ones, marked `(download, 85 MB)`. Choosing one downloads it, shows progress in
   the partial-text line as loading does, and then loads it.
 - **First start.** If the configured model is absent but downloadable, the window
   names it and its size and offers a Download button. Nothing is downloaded
