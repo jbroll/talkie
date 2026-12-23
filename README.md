@@ -150,7 +150,7 @@ Whisper writes text for noise. The binding drops labels such as `[BLANK_AUDIO]` 
 
 ### Engine and model selection
 
-Selection is engine-first: Settings → Speech Engine picks the engine, and the Model dropdown lists only that engine's directories (`models/vosk`, `models/sherpa-onnx`, `models/whisper-ov`) or, for `whisper-cpp`, the `.bin` files in `models/whisper-cpp`. The model must match the engine's expected layout — a sherpa model under `models/whisper-ov/` will not load, and vice versa. A missing or unloadable model is shown as an error in the window, and another engine can be picked in Settings. A missing model that Talkie can [download](#speech-engine-models) is offered with a Download button instead.
+Selection is engine-first: Settings → Speech Engine picks the engine, and the Model dropdown lists only that engine's directories (`models/vosk`, `models/sherpa-onnx`, `models/whisper-ov`) or, for `whisper-cpp`, the `.bin` files in `models/whisper-cpp`. The model must match the engine's expected layout — a sherpa model under `models/whisper-ov/` will not load, and vice versa. A missing or unloadable model is shown as an error in the window, and another engine can be picked in Settings. A missing model that Talkie can [download](MODELS.md#downloads) is offered with a Download button instead.
 
 Within `sherpa-onnx`, behavior is model-driven: the engine inspects the directory and dispatches per the table above (streaming models self-endpoint with live partials; offline models finalize on VAD-silence or partial-stability). `whisper-ov` accepts OpenVINO IR Whisper directories (detected by `openvino_encoder_model.xml`); other GenAI model types are not supported by its binding.
 
@@ -160,7 +160,7 @@ Within `sherpa-onnx`, behavior is model-driven: the engine inspects the director
 - Linux kernel with uinput support
 - Tcl/Tk 9 (see `MEMORY`/CLAUDE notes for the specific toolchain)
 - PortAudio
-- User must be a member of the `input` group for uinput access
+- Access to `/dev/uinput`, see [docs/install.md](docs/install.md#typing-devuinput)
 
 ### Speech libraries
 The build needs all four.
@@ -184,61 +184,17 @@ Place under the `models/` directory, or set `TALKIE_MODELS` to another folder la
 - **sherpa-onnx**: `models/sherpa-onnx/<any supported model>` — all sherpa models (streaming, Parakeet, Moonshine, Whisper, SenseVoice, Canary) live here and appear together in the Model dropdown; the engine auto-detects the kind. See [MODELS.md](MODELS.md).
 - **whisper-cpp**: `models/whisper-cpp/<model>.bin`
 
-Talkie can download these itself:
-
-| Engine | Model | Size |
-|---|---|---|
-| `whisper-ov` | `whisper-base.en-int8-ov` | 85 MB |
-| `whisper-ov` | `whisper-tiny.en-int8-ov` | 49 MB |
-| `whisper-cpp` | `ggml-parakeet-tdt-0.6b-v3-q8_0.bin` | 669 MB |
-| `whisper-cpp` | `ggml-base.en.bin` | 148 MB |
-
-Settings lists them after the installed models, marked `(download, 85 MB)`. Choosing one downloads it, shows the progress in a row under the partial-text line, and then loads it. If the model in the settings is missing and is one of these, the window offers it with a Download button. Nothing is downloaded before you click. Cancel or Quit stops a download and removes its files.
-
-Downloads need `curl`, or `wget` when there is no `curl`, and `sha256sum`. The files come from Hugging Face, from fixed versions listed in `src/models.tcl` with their SHA-256. A model appears under its own name only when every file matches; before that it is `<name>.part`. A failed download shows the address and the reason, and choosing the model again retries. The models go to the folder given by `TALKIE_MODELS`, else to `models/` in a checkout, or `~/.local/share/talkie/models/` (`$XDG_DATA_HOME/talkie/models/`) for a kit.
+Talkie downloads four `whisper-ov` and `whisper-cpp` models itself, see [MODELS.md](MODELS.md#downloads).
 
 ### Data Files
 - `talkie.map` — voice command macro definitions
 
 ## Installation
-
-### 1. Install the speech libraries
-Install the [speech libraries](#speech-libraries). For sherpa-onnx:
+Download `talkie-<version>-x86_64` from <https://apps.rkroll.com/talkie/>, then:
 ```bash
-# Find the latest linux-x64-shared release at
-# https://github.com/k2-fsa/sherpa-onnx/releases and pass its URL:
-tools/install-sherpa-onnx-lib.sh <sherpa-onnx-...-linux-x64-shared.tar.bz2 URL>
+chmod +x talkie-*-x86_64 && ./talkie-*-x86_64
 ```
-For whisper.cpp:
-```bash
-tools/install-whisper-cpp-lib.sh
-```
-
-### 2. Build critcl Bindings
-```bash
-cd src
-make build
-```
-This compiles the `pa`, `audio`, `uinput`, `ov`, `sherpa`, `vosk` and `whispercpp` packages. The built packages are not in git: after updating the source, run `make build` again and restart Talkie.
-
-### 3. Configure uinput Access
-```bash
-sudo modprobe uinput
-echo "uinput" | sudo tee /etc/modules-load.d/uinput.conf   # optional, persist
-sudo usermod -a -G input $USER                              # then log out/in
-```
-
-### 4. Download Speech Models
-Settings can [download](#speech-engine-models) four models for `whisper-ov` and `whisper-cpp`. For the others see [MODELS.md](MODELS.md). Example (a fast, high-quality English offline model):
-```bash
-tools/install-parakeet-model.sh   # Parakeet TDT 0.6B into models/sherpa-onnx/
-```
-
-### 5. Install TkX (optional, for the guide pane's Send)
-```bash
-make -C ~/src/jbr.tcl/tkx install   # builds TkX and copies it to ~/lib/TkX
-```
-`~/lib` is on the default `auto_path` of a Tcl installed under `~`, so Talkie needs no path setting. Without TkX the guide pane still copies to the clipboard.
+[docs/install.md](docs/install.md) has the requirements and setup. To run or build from a checkout, see [docs/development.md](docs/development.md).
 
 ## Usage
 
@@ -274,7 +230,7 @@ Only US-layout ASCII, Tab and newline are typed, so the clipboard holds the exac
 
 With focus-follows-mouse, the pointer is still over Talkie after Send. Keep it still until the text has been typed: moving it inside Talkie takes focus back, and the rest of the text lands in the guide pane.
 
-Send needs TkX. See step 5 under Installation.
+Send needs TkX. See [docs/development.md](docs/development.md#running-from-a-checkout).
 
 ### Command-Line Interface
 ```bash
@@ -422,7 +378,7 @@ Attachment: `<` (attach left), `>` (attach right), `<>` (both), omit for normal 
 ## Troubleshooting
 
 ### uinput Permission Denied / Not Found
-Verify `input` group membership (`groups | grep input`) after logout/in, and load the module (`sudo modprobe uinput`). On Void Linux: `make fix-uinput` (temporary) or `make install-uinput-service` (permanent).
+See [docs/install.md](docs/install.md#typing-devuinput). From a checkout on Void Linux: `make fix-uinput` (temporary) or `make install-uinput-service` (permanent).
 
 ### Audio Device Errors
 List devices and update the config: `pactl list sources short` (PulseAudio).
