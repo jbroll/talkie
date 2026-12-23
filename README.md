@@ -105,7 +105,7 @@ Pipeline: Audio → Processing → Output   (Output also notifies Main for displ
 ```
 
 **Data Flow:**
-1. **Audio Worker**: PortAudio delivers ~25ms chunks, queues to Processing (never blocks). Stale chunks (>500ms old) are dropped to prevent backlog after suspend/idle.
+1. **Audio Worker**: PortAudio delivers ~25ms chunks, queues to Processing (never blocks). Chunks older than 10 s are dropped to prevent backlog after suspend/idle.
 2. **Processing Worker**: VAD (energy threshold or Silero) + speech recognition. For `self`-endpoint models (streaming sherpa-onnx) it finalizes on the recognizer's endpoint; for `external` ones (Vosk, whisper-ov, whisper-cpp, offline sherpa-onnx) it uses `engine::should_finalize` (energy-silence OR partial-stability).
 3. **Output Worker**: killword + utterance-level confidence filtering, `textproc` (spacing/voice-commands/capitalization), then uinput typing. Lowercases ALL-CAPS recognizer output so sentence-casing applies (Parakeet/Moonshine/Whisper/Canary already emit proper case).
 4. **Main Thread**: GUI updates throttled to 5Hz.
@@ -329,7 +329,7 @@ A checkout logs the text it types to `~/.config/talkie/feedback.jsonl` (JSON Lin
 - **Chunk Size**: ~25ms; **Callback Rate**: 40Hz on the audio worker
 - **VAD**: energy threshold or Silero (with Schmitt-trigger hysteresis)
 - **Lookback**: configurable pre-speech buffering (default 0.5s)
-- **Backlog protection**: stale chunks (>500ms) dropped to recover from suspend/idle
+- **Backlog protection**: chunks older than 10 s are dropped to recover from suspend/idle
 
 ### STT latency (indicative, on a fast multi-core CPU, int8 models)
 - **Streaming Zipformer**: real-time partials, no post-speech wait.

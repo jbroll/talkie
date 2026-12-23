@@ -283,7 +283,7 @@ namespace eval ::engine {
                 return [expr {max($floor * 4.0, 5.0)}]
             }
 
-            proc is_speech {audiolevel {data ""}} {
+            proc is_speech {audiolevel {data ""} {recorded_ms 0}} {
                 variable config
                 variable last_speech_time
                 variable last_is_speech_ms
@@ -293,7 +293,8 @@ namespace eval ::engine {
                 variable floor_notes
 
                 set in_segment [expr {$last_speech_time != 0}]
-                set current_ms [clock milliseconds]
+                # Audio recorded during a decode is processed in a burst after it
+                set current_ms [expr {$recorded_ms ? $recorded_ms : [clock milliseconds]}]
 
                 # Track when segments transition from active to inactive
                 if {!$in_segment && $last_is_speech_ms > 0} {
@@ -401,10 +402,10 @@ namespace eval ::engine {
                 variable last_log_sig
 
                 try {
-                    # Skip stale audio chunks (>500ms old)
+                    # Skip audio from before a suspend. What is recorded during a decode is younger.
                     if {$submit_ms > 0} {
                         set age_ms [expr {[clock milliseconds] - $submit_ms}]
-                        if {$age_ms > 500} {
+                        if {$age_ms > 10000} {
                             # On first skip, flush Silero accumulator so stale audio
                             # doesn't contaminate the next inference window
                             if {$backlog_skip_count == 0} {
@@ -434,7 +435,7 @@ namespace eval ::engine {
                     }
                     set last_audiolevel $audiolevel
 
-                    set speech [is_speech $audiolevel $data]
+                    set speech [is_speech $audiolevel $data $submit_ms]
 
                     # Throttle UI updates to ~5Hz
                     set now [clock milliseconds]

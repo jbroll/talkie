@@ -152,6 +152,15 @@ test engine-vad-strict-threshold "threshold comparison is strict (equal is silen
          [::processing::worker::is_speech 5.01 ""]
 } -result {0 1}
 
+test engine-vad-suppression-recorded-time "suppression counts from when the audio was recorded" -setup {
+    worker_reset
+    set ::processing::worker::last_is_speech_ms 1
+} -body {
+    # All processed at once: the segment's end, then speech recorded 5 s and 11 s later
+    ::processing::worker::is_speech 0.0 "" 100000
+    lmap ms {105000 105100 105200 111000} { ::processing::worker::is_speech 6.0 "" $ms }
+} -result {0 0 0 1}
+
 test engine-vad-silero-config-empty-data "silero configured but no data uses energy path" -setup {
     worker_reset
     set ::processing::worker::config(vad_engine) silero
@@ -268,11 +277,18 @@ test engine-worker-close "close destroys the recognizer handle" -setup {
 
 # --- backlog detection ---------------------------------------------------
 
+test engine-worker-keeps-decode-audio "audio that waited for a slow decode is processed" -setup {
+    worker_reset
+} -body {
+    capture_stderr {::processing::worker::process_audio 0 chunk [expr {[clock milliseconds] - 5000}]}
+    list $::processing::worker::backlog_skip_count [expr {[llength [::thread::calls]] > 0}]
+} -result {0 1}
+
 test engine-worker-backlog-skips-stale "stale chunks increment backlog and skip processing" -setup {
     worker_reset
     set ::processing::worker::stt_handle mock_stt
 } -body {
-    capture_stderr {::processing::worker::process_audio 0 chunk [expr {[clock milliseconds] - 1000}]}
+    capture_stderr {::processing::worker::process_audio 0 chunk [expr {[clock milliseconds] - 11000}]}
     list $::processing::worker::backlog_skip_count [llength [::thread::calls]]
 } -result {1 0}
 
@@ -280,7 +296,7 @@ test engine-worker-backlog-clears "a fresh chunk clears the backlog counter" -se
     worker_reset
     set ::processing::worker::stt_handle mock_stt
 } -body {
-    set stale [expr {[clock milliseconds] - 1000}]
+    set stale [expr {[clock milliseconds] - 11000}]
     capture_stderr {::processing::worker::process_audio 0 c1 $stale}
     capture_stderr {::processing::worker::process_audio 0 c2 $stale}
     set before $::processing::worker::backlog_skip_count
