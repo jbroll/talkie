@@ -1,0 +1,44 @@
+#!/usr/bin/env tclsh
+# feedback.test - who can read the log of typed text, and when there is one.
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+lappend auto_path [file join $::env(HOME) .local lib tcllib2.0]
+source [file join $here .. feedback.tcl]
+set real_home $::env(HOME)
+
+proc fresh_home {} {
+    set ::env(HOME) [makeDirectory feedback-home]
+    file delete -force [file join $::env(HOME) .config]
+    set ::feedback::log_file ""
+    return [file join $::env(HOME) .config talkie feedback.jsonl]
+}
+
+test new-log "a new log is readable by the user only" -body {
+    set log [fresh_home]
+    ::feedback::init
+    ::feedback::inject hello
+    list [string match "*hello*" [readFile $log]] [file attributes $log -permissions]
+} -result {1 0o600}
+
+test existing-log "an existing log keeps its mode" -body {
+    set log [fresh_home]
+    file mkdir [file dirname $log]
+    writeFile $log ""
+    file attributes $log -permissions 0644
+    ::feedback::init
+    ::feedback::inject hello
+    list [string match "*hello*" [readFile $log]] [file attributes $log -permissions]
+} -result {1 0o644}
+
+test kit-has-no-log "a kit makes no log and no folder for one" -setup {set ::kit_id test} -body {
+    set log [fresh_home]
+    ::feedback::init
+    ::feedback::inject hello
+    file exists [file dirname $log]
+} -cleanup {unset ::kit_id} -result 0
+
+set ::env(HOME) $real_home
+removeDirectory feedback-home
+cleanupTests

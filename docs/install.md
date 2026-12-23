@@ -126,15 +126,14 @@ Talkie writes its messages to the terminal it was started from.
 | `~/.local/share/talkie/models/` | models |
 | `~/.talkie.conf`, or `$XDG_CONFIG_HOME/talkie.conf` if that variable is set | settings |
 | `~/.talkie` | whether dictation is on |
-| `~/.config/talkie/feedback.jsonl` | a log of the text Talkie typed |
 
-`XDG_CACHE_HOME` and `XDG_DATA_HOME` move the cache and data folders.
+The kit does not log the text you dictate to a file. `XDG_CACHE_HOME` and `XDG_DATA_HOME` move the cache and data folders.
 
 ## Upgrading and removing
 
 To upgrade, quit Talkie, delete the old file, then start the new one. It unpacks and removes older `kit-*` folders that no running program uses. Settings and models are kept.
 
-To remove Talkie, delete the kit file and the files listed above. Remove `/etc/udev/rules.d/99-uinput.rules`, `/etc/modules-load.d/uinput.conf` and your `input` group membership if nothing else needs them.
+To remove Talkie, delete the kit file, `~/.cache/talkie/`, `~/.local/share/talkie/`, `~/.talkie` and the settings file. Remove `/etc/udev/rules.d/99-uinput.rules`, `/etc/modules-load.d/uinput.conf` and your `input` group membership if nothing else needs them.
 
 ## What was tested
 

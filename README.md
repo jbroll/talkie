@@ -316,7 +316,7 @@ All parameters can be adjusted via the GUI or by editing the config file. Change
 
 ## Feedback Logging
 
-Talkie logs to `~/.config/talkie/feedback.jsonl` (JSON Lines) for analysis.
+A checkout logs the text it types to `~/.config/talkie/feedback.jsonl` (JSON Lines) for analysis. Only you can read a log it creates; an existing file keeps its mode. The kit does not log.
 
 | Type | Description | Fields |
 |------|-------------|--------|

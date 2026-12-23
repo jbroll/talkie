@@ -20,6 +20,9 @@ proc ::feedback::init {} {
     variable log_file
     variable enabled
 
+    # People who download Talkie do not expect it to keep what they say
+    if {[info exists ::kit_id]} return
+
     set log_dir [file join $::env(HOME) .config talkie]
     file mkdir $log_dir
     set log_file [file join $log_dir feedback.jsonl]
@@ -44,7 +47,7 @@ proc ::feedback::log {type args} {
 
     # Write as JSON line
     if {[catch {
-        set fd [open $log_file a]
+        set fd [open $log_file a 0600]
         puts $fd [_to_json $entry]
         close $fd
     } err]} {

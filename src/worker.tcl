@@ -37,6 +37,7 @@ namespace eval ::worker {
             ::tcl::tm::path remove {*}[::tcl::tm::path list]
             ::tcl::tm::path add {*}$paths
         }} [lreverse [::tcl::tm::path list]]]
+        if {[info exists ::kit_id]} { thread::send $tid [list set ::kit_id $::kit_id] }
         thread::send $tid {foreach channel {stdout stderr} { fconfigure $channel -profile replace }}
 
         # Send the namespace script to the worker
