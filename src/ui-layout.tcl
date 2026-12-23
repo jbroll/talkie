@@ -114,6 +114,10 @@ trace add variable ::engine_loading write update_run_state
 if {![info exists ::missing_model]} { set ::missing_model {} }
 set ::offer_text ""
 set ::offer_button ""
+image create photo download_icon -format [list svg -scaletoheight [font metrics TkDefaultFont -linespace]] -data {
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="black" stroke-width="1.8">
+    <path d="M8 1.5V10.5M4 6.8L8 10.8L12 6.8M2 10.5V14.2H14V10.5"/></svg>
+}
 
 set TranscribingButtonLabel { Start "Stop " }
 
@@ -173,6 +177,7 @@ proc show_offer {args} {
         grid remove .w.offer
         return
     }
+    [lindex [winfo children .w.offer] end] configure -image [expr {$::offer_button eq "Download" ? "download_icon" : ""}]
     grid .w.offer
 }
 show_offer
@@ -363,7 +368,8 @@ proc config_model_menu_labels {} {
         foreach model [::models::downloadable $engine] {
             set name [dict get $model name]
             if {$name in $names} continue
-            $menu add command -label "$name (download, [::models::megabytes [dict get $model size]])" \
+            $menu add command -label "$name ([::models::megabytes [dict get $model size]])" \
+                -image download_icon -compound left \
                 -command [list download_model $engine $name]
         }
     }

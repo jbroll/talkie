@@ -36,7 +36,7 @@ chmod +x talkie-*-x86_64
 
 The first start unpacks to `~/.cache/talkie/`, which must allow programs to run (not mounted `noexec`). Only one Talkie runs at a time; starting a second one raises the first one's window.
 
-A new installation uses `whisper-ov` on the CPU with `whisper-base.en-int8-ov` (85 MB). The window offers that model with a Download button.
+A new installation uses `whisper-ov` on the CPU with `whisper-base.en-int8-ov` (85 MB). The window offers that model with a download icon to click.
 
 To start and stop dictation from a key binding, bind a key to `talkie-<version>-x86_64 toggle`.
 

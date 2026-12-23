@@ -179,6 +179,30 @@ test display-errors "only Tk's own words for a missing display are reported as o
     }
 } -result {{exit 1} {exit 1} {couldn't load file "/home/display/libtk.so": no such file}}
 
+foreach {name setup result} {
+    kit-first-start      {set ::kit_id test} {whisper-ov silero}
+    checkout-first-start {}                  {sherpa-onnx threshold}
+} {
+    test $name "the defaults with no settings file, in the order talkie.tcl loads them" -constraints tk -body {
+        set home [makeDirectory first-start]
+        file delete [file join $home talkie.conf]
+        exec env XDG_CONFIG_HOME=$home timeout 30 [info nameofexecutable] << [string map [list \
+            @SRC@ [list [file dirname $here]] @SETUP@ $setup] {
+            set script_dir @SRC@
+            lappend auto_path $env(HOME)/.local/lib/tcllib2.0
+            ::tcl::tm::path add [file join $env(HOME) lib tcl8 site-tcl]
+            package require Tk
+            package require json
+            package require jbr::unix
+            @SETUP@
+            foreach f {models config ui-layout} { source [file join $script_dir $f.tcl] }
+            config_load
+            puts "RESULT $::config(speech_engine) $::config(vad_engine)"
+            exit
+        }] 2>@1
+    } -match glob -result "*RESULT $result*"
+}
+
 # A models folder without models, small ones to download, and a Settings window without a settings file
 set download_setup {
     source [file join $script_dir tests model_server.tcl]
@@ -188,10 +212,11 @@ set download_setup {
     proc menu_of {key} {
         foreach w [config_model_menubuttons .dlg] { if {[set ::${w}(varName)] eq "config($key)"} { return $w.menu } }
     }
-    proc entries {menu} { lmap i [lseq [expr {[$menu index end] + 1}]] { $menu entrycget $i -label } }
+    proc entries {menu} { lmap i [lseq [expr {[$menu index end] + 1}]] { string trim "[$menu entrycget $i -image] [$menu entrycget $i -label]" } }
     proc offer {} {
         if {[winfo manager .w.offer] eq ""} { return hidden }
-        lmap w [winfo children .w.offer] { $w cget -text }
+        lassign [winfo children .w.offer] text button
+        list [$text cget -text] [expr {[$button cget -image] eq "" ? [$button cget -text] : [$button cget -image]}]
     }
     proc errors {} { regexp -all {ERROR} [$::final get 1.0 end] }
 }
@@ -214,7 +239,7 @@ test settings-lists-downloads "Settings lists models to download after the insta
         puts "RESULT $::engine_loading $::engine::load_label [offer] [entries [menu_of whisperov_modelfile]]"
         wait_loaded
     }
-} -match glob -result "*RESULT {installed (0 MB)} {folder (download, 0 MB)}
+} -match glob -result "*RESULT {installed (0 MB)} {download_icon folder (0 MB)}
 RESULT installed 0 {Downloading folder, 0 of 0 MB} Cancel <>
 *RESULT 1 folder hidden {installed (0 MB)} {folder (0 MB)}*"
 
@@ -226,7 +251,7 @@ test settings-lists-files-to-download "the same list for an engine whose models 
         config
         puts "RESULT [entries [menu_of whispercpp_modelfile]]"
     }
-} -match glob -result "*RESULT {tiny.bin (download, 0 MB)}*"
+} -match glob -result "*RESULT {download_icon tiny.bin (0 MB)}*"
 
 test missing-model-offers-download "a missing model in the list is offered, and its button downloads and loads it" -constraints tk -body {
     run_download {vad_engine threshold whisperov_modelfile folder} {
@@ -236,7 +261,7 @@ test missing-model-offers-download "a missing model in the list is offered, and 
         puts "RESULT $::engine::load_label [offer]"
         wait_loaded
     }
-} -match glob -result "*RESULT false {folder is not installed. Size: 0 MB} Download 0 0 0 Idle\n*RESULT folder hidden*"
+} -match glob -result "*RESULT false {folder is not installed. Size: 0 MB} download_icon 0 0 0 Idle\n*RESULT folder hidden*"
 
 test missing-unknown-model-is-an-error "a missing model that is not in the list is an error" -constraints tk -body {
     run_download {vad_engine threshold whisperov_modelfile other} {
@@ -269,7 +294,7 @@ test cancel-offers-again "Cancel goes back to the offer" -constraints tk -body {
         puts "RESULT [offer] <$::download::active>"
     }
 } -match glob -result "*RESULT {Downloading folder, 0 of 0 MB} Cancel
-RESULT {folder is not installed. Size: 0 MB} Download <>"
+RESULT {folder is not installed. Size: 0 MB} download_icon <>"
 
 test later-choice-wins "a model chosen during a download stays chosen when it ends" -constraints tk -body {
     run_download {vad_engine threshold whisperov_modelfile folder} {

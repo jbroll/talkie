@@ -56,7 +56,7 @@ proc run_app {path script} {
         lappend auto_path $env(HOME)/.local/lib/tcllib2.0
         ::tcl::tm::path add [file join $env(HOME) lib tcl8 site-tcl]
         package require Tk
-        foreach f {commands ui-layout about} { source [file join $script_dir $f.tcl] }
+        foreach f {commands config ui-layout about} { source [file join $script_dir $f.tcl] }
         set w .about.x
         proc await {condition} {
             while {![uplevel 1 [list expr $condition]]} { after 20 {set ::tick 1}; vwait ::tick }

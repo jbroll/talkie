@@ -150,7 +150,7 @@ Whisper writes text for noise. The binding drops labels such as `[BLANK_AUDIO]` 
 
 ### Engine and model selection
 
-Selection is engine-first: Settings → Speech Engine picks the engine, and the Model dropdown lists only that engine's directories (`models/vosk`, `models/sherpa-onnx`, `models/whisper-ov`) or, for `whisper-cpp`, the `.bin` files in `models/whisper-cpp`. The model must match the engine's expected layout — a sherpa model under `models/whisper-ov/` will not load, and vice versa. A missing or unloadable model is shown as an error in the window, and another engine can be picked in Settings. A missing model that Talkie can [download](MODELS.md#downloads) is offered with a Download button instead.
+Selection is engine-first: Settings → Speech Engine picks the engine, and the Model dropdown lists only that engine's directories (`models/vosk`, `models/sherpa-onnx`, `models/whisper-ov`) or, for `whisper-cpp`, the `.bin` files in `models/whisper-cpp`. The model must match the engine's expected layout — a sherpa model under `models/whisper-ov/` will not load, and vice versa. A missing or unloadable model is shown as an error in the window, and another engine can be picked in Settings. A missing model that Talkie can [download](MODELS.md#downloads) is offered with a download icon to click instead.
 
 Within `sherpa-onnx`, behavior is model-driven: the engine inspects the directory and dispatches per the table above (streaming models self-endpoint with live partials; offline models finalize on VAD-silence or partial-stability). `whisper-ov` accepts OpenVINO IR Whisper directories (detected by `openvino_encoder_model.xml`); other GenAI model types are not supported by its binding.
 

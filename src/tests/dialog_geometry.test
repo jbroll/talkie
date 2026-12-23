@@ -16,6 +16,7 @@ if {[catch {package require Tk}]} {
     set tkAvailable 0
 } else {
     set tkAvailable 1
+    source [file join $here .. config.tcl]
     source [file join $here .. ui-layout.tcl]
 }
 testConstraint tk $tkAvailable
