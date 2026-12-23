@@ -158,14 +158,30 @@ test check-crash "a library that crashes is its engine's failure" -body {
 
 test check-hang "a library that hangs is its engine's failure" -setup {
     set dir [tree hang {vosk {after 100000}}]
-    interp create probe
-    probe eval [list source [file join $dir commands.tcl]]
-    probe eval {set ::commands::limit 2}
+    set commands [file join $dir commands.tcl]
+    writeFile $commands [string map {"variable limit 60" "variable limit 8"} [readFile $commands]]
 } -body {
-    probe eval {::commands::child vosk}
-} -cleanup {
-    interp delete probe
-} -result {0 {no answer in 2 s}}
+    lassign [talkie $dir --check] status out
+    list $status [regexp -line {^vosk: cannot load: no answer in 8 s$} $out] \
+        [regexp -line -all {: loads$} $out]
+} -result {1 1 3}
+
+foreach {name script reason} {
+    check-silent-exit {exit 0} {gave no result}
+    check-says-why {puts stderr "ALSA warning"; puts stderr "undefined symbol: x"; exit 127}
+        {exit status 127: undefined symbol: x}
+} {
+    test $name "a library that ends the process is its engine's failure, with what it said" -body {
+        lassign [talkie [tree $name [list vosk $script]] --check] status out
+        list $status [regexp -line "^vosk: cannot load: $reason\$" $out] \
+            [regexp -line -all {: loads$} $out] [regexp -line {^/dev/uinput: } $out]
+    } -result {1 1 3 1}
+}
+
+test check-noise "what a library prints does not hide its result" -body {
+    talkie [tree noise {vosk {puts noise; package provide vosk 1.0; rename exit _exit
+        proc exit {{status 0}} { puts more; _exit $status }}}] --check
+} -match glob -result {0 {*vosk: loads*}}
 
 file delete -force $scratch
 cleanupTests

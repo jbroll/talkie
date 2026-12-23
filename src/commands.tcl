@@ -86,20 +86,29 @@ If no command is given, launches the Talkie GUI."
         variable limit
         set command [list timeout -k 5 $limit [info nameofexecutable]]
         if {![info exists ::kit_id]} { lappend command [file join $src talkie.tcl] }
+        set errors [file tempfile]
+        set start [clock seconds]
         try {
-            # ALSA and the drivers write harmless warnings to stderr
-            lindex [split [exec {*}$command --check-child $what 2>/dev/null] \n] end
+            set out [exec {*}$command --check-child $what 2>@$errors]
+            if {[regexp -line {^talkie-check: ([01]) (.*)$} $out -> ok found]} { return [list $ok $found] }
+            set failure "gave no result"
         } on error {message options} {
             lassign [dict get $options -errorcode] kind pid status
-            list 0 [switch -- $kind {
+            set failure [switch -- $kind {
                 CHILDKILLED { string cat "crashed: " $status }
-                CHILDSTATUS { expr {$status == 124 ? "no answer in $limit s" : "exit status $status"} }
+                CHILDSTATUS { string cat "exit status " $status }
                 default { set message }
             }]
+            if {[clock seconds] - $start >= $limit} { set failure "no answer in $limit s" }
+        } finally {
+            seek $errors 0
+            set said [lindex [split [string trim [read $errors]] \n] end]
+            close $errors
         }
+        list 0 [join [list $failure {*}[expr {$said eq "" ? {} : [list $said]}]] ": "]
     }
 
-    # Prints {1 devices} or {0 error} for child to read
+    # Marked, because a library may print to stdout too
     proc check_child {what} {
         variable src
         try {
@@ -112,13 +121,12 @@ If no command is given, launches the Talkie GUI."
                 source [file join $src engine.tcl]
                 set found [load_package [::engine::get_property $what package] devices]
             }
-            puts [list 1 [join $found ", "]]
+            puts "talkie-check: 1 [join $found ", "]"
         } on error {message} {
-            puts [list 0 [string map {\n " "} $message]]
+            puts "talkie-check: 0 [string map {\n " "} $message]"
         }
     }
 
-    # The result of the package's listing command, when it has one
     proc load_package {package listing} {
         variable src
         lappend ::auto_path [file join $src $package lib $package]
