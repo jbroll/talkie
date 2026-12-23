@@ -36,11 +36,11 @@ proc config_save {args} {
     echo [config_json_encode [array get ::config]] > [config_file]
 }
 
-proc config_load {} {
+proc config_defaults {} {
     set cache_root [expr {[info exists ::env(XDG_CACHE_HOME)] && $::env(XDG_CACHE_HOME) ne ""
         ? $::env(XDG_CACHE_HOME)
         : [file join $::env(HOME) .cache]}]
-    array set ::config [list {*}{
+    return [list {*}{
         window_x                   100
         window_y                   100
         typing_delay_ms            5
@@ -69,7 +69,11 @@ proc config_load {} {
         vad_storm_seconds          30
         phrases                    {}
     } {*}[expr {[info exists ::kit_id] ? {speech_engine whisper-ov vad_engine silero} : {}}] \
-        ov_cache_dir [file join $cache_root talkie ov] {*}[array get ::config]]
+        ov_cache_dir [file join $cache_root talkie ov]]
+}
+
+proc config_load {} {
+    array set ::config [list {*}[config_defaults] {*}[array get ::config]]
 
     set file [config_file]
     if {![file exists $file]} {
