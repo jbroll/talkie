@@ -183,5 +183,15 @@ test check-noise "what a library prints does not hide its result" -body {
         proc exit {{status 0}} { puts more; _exit $status }}}] --check
 } -match glob -result {0 {*vosk: loads*}}
 
+foreach stream {stdout stderr} {
+    test check-bytes-$stream "a byte that is not UTF-8 on $stream does not stop the report" -body {
+        talkie [tree bytes-$stream [list vosk [string map [list STREAM $stream] {
+            fconfigure STREAM -translation binary
+            puts STREAM caf\xE9
+            package provide vosk 1.0
+        }]]] --check
+    } -match glob -result {0 {*vosk: loads*/dev/uinput: *}}
+}
+
 file delete -force $scratch
 cleanupTests

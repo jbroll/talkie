@@ -87,6 +87,7 @@ If no command is given, launches the Talkie GUI."
         set command [list timeout -k 5 $limit [info nameofexecutable]]
         if {![info exists ::kit_id]} { lappend command [file join $src talkie.tcl] }
         set errors [file tempfile]
+        fconfigure $errors -profile replace
         set start [clock seconds]
         try {
             set out [exec {*}$command --check-child $what 2>@$errors]
