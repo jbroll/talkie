@@ -1,0 +1,204 @@
+#!/usr/bin/env tclsh
+# about.test - the About window: version, website, licenses of what is included.
+package require tcltest
+namespace import ::tcltest::*
+
+testConstraint tk [expr {![catch {package require Tk}]}]
+
+set here [file dirname [file normalize [info script]]]
+set src [file dirname $here]
+source [file join $src about.tcl]
+set url https://apps.rkroll.com/talkie/
+
+# A kit's licenses folder, one file of it not UTF-8
+set kit [makeDirectory about-kit]
+file mkdir [file join $kit licenses openvino licensing]
+writeFile [file join $kit licenses talkie] "MIT License\n"
+writeFile [file join $kit licenses openvino LICENSE] "Apache License\n"
+writeFile [file join $kit licenses openvino licensing notices.txt] binary "Copyright \xa9 J\xf6rg\n"
+
+test components-checkout "a checkout lists Talkie's license only" -body {
+    ::about::components
+} -result [list [list talkie [file join [file dirname $src] LICENSE]]]
+
+test components-kit "a kit lists every file under licenses, folders flattened" -setup {
+    set root $::about::root
+    set ::about::root $kit
+    set ::kit_id test
+} -body {
+    lmap c [::about::components] {
+        lassign $c name path
+        if {$path ne [file join $kit licenses $name]} { error "$name is not at $path" }
+        set name
+    }
+} -cleanup {
+    set ::about::root $root
+    unset ::kit_id
+} -result {openvino/LICENSE openvino/licensing/notices.txt talkie}
+
+# Programs for a child's PATH: sh, git, and the given xdg-open, never the real one
+proc programs {name xdg_open {programs {sh git}}} {
+    set dir [makeDirectory about-$name]
+    file delete {*}[glob -nocomplain -directory $dir *]
+    foreach program $programs { file link -symbolic [file join $dir $program] [lindex [auto_execok $program] 0] }
+    if {$xdg_open ne ""} {
+        writeFile [file join $dir xdg-open] "#!/bin/sh\n$xdg_open\n"
+        file attributes [file join $dir xdg-open] -permissions 0755
+    }
+    return $dir
+}
+
+# A child process, so that each test has a window of its own
+proc run_app {path script} {
+    exec timeout 30 [info nameofexecutable] << [string map [list @SRC@ [list $::src] @PATH@ [list $path] @SCRIPT@ $script] {
+        set env(PATH) @PATH@
+        set script_dir @SRC@
+        lappend auto_path $env(HOME)/.local/lib/tcllib2.0
+        ::tcl::tm::path add [file join $env(HOME) lib tcl8 site-tcl]
+        package require Tk
+        foreach f {commands ui-layout about} { source [file join $script_dir $f.tcl] }
+        set w .about.x
+        proc await {condition} {
+            while {![uplevel 1 [list expr $condition]]} { after 20 {set ::tick 1}; vwait ::tick }
+        }
+        proc click {widget} { update; event generate $widget <ButtonRelease-1> -x 5 -y 5 }
+        proc texts {} { lmap child [winfo children .about.x] {
+            if {[winfo class $child] ne "Label" || [$child cget -text] eq "" && [$child cget -textvariable] eq ""} continue
+            set var [$child cget -textvariable]
+            expr {$var eq "" ? [$child cget -text] : [set $var]}
+        } }
+        @SCRIPT@
+        exit
+    }] 2>@1
+}
+set opened [file join [temporaryDirectory] about-opened]
+set record "echo \"\$@\" > '$opened'"
+
+test about-button "About is beside Config, and the text boxes still span the window" -constraints tk -body {
+    run_app [programs stub $record] {
+        foreach child [winfo children .w] {
+            if {[winfo class $child] eq "Button"} { set column([$child cget -text]) [dict get [grid info $child] -column] }
+        }
+        puts "RESULT [expr {$column(About) - $column(Config)}] [expr {$column(Quit) - $column(About)}]"
+        grid .w.offer
+        set columns [lindex [grid size .w] 0]
+        puts "RESULT [expr {[dict get [grid info $::final] -columnspan] == $columns}] [expr {
+            [dict get [grid info $::partial] -columnspan] == $columns}] [expr {
+            [dict get [grid info .w.offer] -columnspan] == $columns}]"
+    }
+} -match glob -result "*RESULT 1 1\nRESULT 1 1 1"
+
+test window-text "the version, the address and the copyright line" -constraints tk -body {
+    run_app [programs stub $record] {
+        ::about::show
+        puts "RESULT [wm title .about] | [join [texts] { | }]"
+        puts "RESULT [$w.link get] [$w.link cget -state]"
+        puts "RESULT [expr {[lindex [texts] 0] eq "Talkie [::commands::version]"}]"
+    }
+} -match glob -result "*RESULT About Talkie | Talkie * | MIT License, Copyright (c) 2024-2026 John Roll | *\nRESULT $url readonly\nRESULT 1"
+
+test version-without-git "without git the window opens and shows why there is no version" -constraints tk -body {
+    run_app [programs nogit $record sh] {
+        ::about::show
+        puts "RESULT [lindex [texts] 0]"
+    }
+} -match glob -result "*RESULT Talkie *git*no such file*"
+
+test choosing-shows-license "choosing a component shows its license, whatever bytes it holds" -constraints tk -body {
+    run_app [programs stub $record] [string map [list @KIT@ [list $kit]] {
+        set ::kit_id test
+        set ::about::root @KIT@
+        writeFile [file join @KIT@ version] "1.2.3\n"
+        set ::commands::src [file join @KIT@ src]
+        ::about::show
+        update
+        puts "RESULT [lindex [texts] 0] | [$w.list get 0 end] | <[string trim [$w.text get 1.0 end]]>"
+        foreach i {1 0} {
+            $w.list selection clear 0 end
+            $w.list selection set $i
+            event generate $w.list <<ListboxSelect>>
+            update
+            puts "RESULT [string trim [$w.text get 1.0 end]] [$w.text cget -state]"
+        }
+        # Selecting the address must not empty the choice
+        $w.link selection range 0 end
+        update
+        puts "RESULT [$w.list curselection] [string trim [$w.text get 1.0 end]]"
+    }]
+} -match glob -result "*RESULT Talkie 1.2.3 | openvino/LICENSE openvino/licensing/notices.txt talkie | <>
+RESULT Copyright \u00a9 J\u00f6rg disabled
+RESULT Apache License disabled
+RESULT 0 Apache License"
+
+test link-opens-browser "clicking the address runs xdg-open with it, without waiting" -constraints tk -body {
+    file delete $opened
+    set out [run_app [programs slow "$record\nexec [lindex [auto_execok sleep] 0] 2"] {
+        ::about::show
+        set began [clock milliseconds]
+        click $w.link
+        puts "RESULT [expr {[clock milliseconds] - $began < 1000}]"
+    }]
+    file delete $opened
+    run_app [programs stub $record] [string map [list @LOG@ [list $opened]] {
+        ::about::show
+        click $w.link
+        await {[file exists @LOG@] && [file size @LOG@] > 0}
+    }]
+    list $out [string trim [readFile $opened]]
+} -match glob -result [list "RESULT 1" $url]
+
+test selecting-does-not-open "selecting the address does not open the browser" -constraints tk -body {
+    run_app [programs stub $record] {
+        ::about::show
+        update
+        $w.link selection range 0 5
+        click $w.link
+        set selected [llength [chan names file*]]
+        $w.link selection clear
+        click $w.link
+        puts "RESULT $selected [llength [chan names file*]]"
+    }
+} -match glob -result "RESULT 0 1"
+
+test no-xdg-open "without xdg-open an error is shown, and the address can be copied" -constraints tk -body {
+    run_app [programs none "" sh] {
+        ::about::show
+        click $w.link
+        await {$::about::error ne ""}
+        puts "RESULT $::about::error | [winfo ismapped $w.link]"
+        $w.link selection range 0 end
+        focus $w.link
+        event generate $w.link <<Copy>>
+        puts "RESULT [clipboard get]"
+    }
+} -match glob -result "*RESULT Cannot open the browser: xdg-open is not installed | 1\nRESULT $url"
+
+test xdg-open-fails "a failing xdg-open is an error in the window" -constraints tk -body {
+    run_app [programs failing "echo broken >&2; exit 3"] {
+        ::about::show
+        click $w.link
+        await {$::about::error ne ""}
+        puts "RESULT $::about::error"
+    }
+} -match glob -result "*RESULT Cannot open the browser: xdg-open failed with status 3"
+
+test second-click-raises "About again shows the window that is already open" -constraints tk -body {
+    run_app [programs stub $record] {
+        set button [lindex [lmap b [winfo children .w] {
+            if {[winfo class $b] ne "Button" || [$b cget -text] ne "About"} continue
+            set b
+        }] 0]
+        $button invoke
+        update
+        set first [winfo id .about]
+        wm withdraw .about
+        $button invoke
+        update
+        puts "RESULT [expr {[winfo id .about] == $first}] [wm state .about] [llength [lsearch -all [winfo children .] .about*]]"
+    }
+} -match glob -result "RESULT 1 normal 1"
+
+removeDirectory about-kit
+foreach name {stub nogit slow none failing} { removeDirectory about-$name }
+file delete $opened
+cleanupTests

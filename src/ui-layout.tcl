@@ -153,10 +153,11 @@ grid [row .w -sticky news {
     @ Buf:   -text :buffer_health!health_label -bg :buffer_health&HealthColors -width 13
     @ "" -text :vad_storm!vad_storm_label -bg :vad_storm@StormColors -width 7
     ! Config -command config
+    ! About -command "namespace inscope ::about show"
     ! Quit -command quit                              &
-    text ::final   -width 60 -height 10 - - - - - - - &
-    text ::partial -width 60 -height  2 - - - - - - - &
-    row .offer { @ "" -text :offer_text  ! "" -text :offer_button -command offer_click } - - - - - - -
+    text ::final   -width 60 -height 10 - - - - - - - - &
+    text ::partial -width 60 -height  2 - - - - - - - - &
+    row .offer { @ "" -text :offer_text  ! "" -text :offer_button -command offer_click } - - - - - - - -
  }] -sticky news
 
 proc show_offer {args} {

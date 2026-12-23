@@ -54,6 +54,7 @@ src/
 ├── output.tcl          # Post-processing (filters, textproc) + uinput typing
 ├── textproc.tcl        # Macro-based text preprocessing and voice commands
 ├── ui-layout.tcl       # Tk interface
+├── about.tcl           # About window: version, website, licenses
 ├── phrases.tcl         # Guide pane: free-form text with right-click Send to the last active window
 ├── feedback.tcl        # Feedback logging
 ├── vad_silero.tcl      # Silero VAD (OpenVINO) with resampling
@@ -253,6 +254,9 @@ The status box shows `Loading` and the partial-text line shows the model and the
 
 ### Main window meters
 `Audio` is the live input level; the next readout follows the configured silence detector — `Thr: 25.00` for the energy threshold, `VAD: 0.832` for Silero (dashes until its first inference). It turns green while speech is detected. `Buf` is audio-worker health (`OK` normally). A red `STORM` lamp means one segment has stayed active longer than `vad_storm_seconds` (the VAD is stuck on); it clears when the segment ends. Each result line shows confidence and utterance duration — `(95) [2.3s]: hello there` — and the log mirrors it as `FINAL: (95) (2.3s) hello there`.
+
+### About window
+About, beside Config, shows the version, the website as a link and the license. Below them it lists the included components; choose one to read its license. A checkout lists Talkie's own license only. Clicking the link runs `xdg-open`; if that fails, the window says why, and the address can be selected and copied.
 
 ### Guide pane
 A free-form text pane sits below the partial-text line. Every edit saves to `~/.talkie.conf`, one list element per line. Ctrl-Z undoes edits.

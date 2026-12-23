@@ -105,6 +105,7 @@ proc quit {} {
 source [file join $script_dir config.tcl]
 source [file join $script_dir ui-layout.tcl]
 source [file join $script_dir phrases.tcl]
+source [file join $script_dir about.tcl]
 
 # Early load to get speech_engine setting
 config_load
