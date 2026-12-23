@@ -3,6 +3,7 @@ source [file join [file dirname [file normalize [info script]]] models.tcl]
 
 namespace eval ::download {
     variable active ""   ;# the name of the model being downloaded
+    variable progress "" ;# the text the window shows meanwhile
     variable stall 30    ;# seconds without data before a download fails
     variable part ""     ;# where the model is until it is complete
     variable pipe ""
@@ -11,6 +12,7 @@ namespace eval ::download {
     # Runs `done` at the global level once the model is installed. A failure is shown in the window.
     proc start {engine name done} {
         variable active
+        if {$active eq $name} return
         if {$active ne ""} {
             ::audio::display_error "$name was not downloaded, because $active is still downloading"
             return
@@ -31,9 +33,8 @@ namespace eval ::download {
             if {[file exists $target]} { error "$target already exists" }
             file rename $part $target
         } on error {message} {
-            set message "Download of $active failed. $message"
+            ::audio::display_error "Download of $active failed. $message"
             finish
-            ::audio::display_error $message
             return
         }
         finish
@@ -52,8 +53,9 @@ namespace eval ::download {
         set to [part_of $file]
         set command [fetch_command $url $to]
         if {$command eq ""} { error [manual_download $url [file dirname [file join $dir [dict get $file path]]]] }
-        file mkdir [file dirname $to]
         try {
+            file mkdir [file dirname $to]
+            close [open $to w]  ;# Tcl says why a file cannot be written, curl does not
             await $command
             set size [file size $to]
             if {$size != [dict get $file size]} { error "got $size bytes, expected [dict get $file size]" }
@@ -103,13 +105,13 @@ namespace eval ::download {
 
     proc show_progress {model} {
         variable active
+        variable progress
         variable timer [after 500 [list ::download::show_progress $model]]
-        if {$::engine_loading} return
         set got 0
         foreach file [dict get $model files] {
             if {[file exists [part_of $file]]} { incr got [file size [part_of $file]] }
         }
-        ::audio::display_partial "Downloading $active, [format %.0f [expr {$got / 1e6}]] of [::models::megabytes [dict get $model size]]"
+        set progress "Downloading $active, [format %.0f [expr {$got / 1e6}]] of [::models::megabytes [dict get $model size]]"
     }
 
     proc cancel {} {
@@ -130,7 +132,8 @@ namespace eval ::download {
         variable part
         variable active ""
         after cancel $timer
-        ::audio::display_partial ""
-        file delete -force $part
+        if {[catch {file delete -force $part} message]} {
+            ::audio::display_error "Could not remove $part: $message"
+        }
     }
 }

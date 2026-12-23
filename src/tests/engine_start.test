@@ -18,7 +18,7 @@ proc run_app {config script} {
         foreach f {worker config ui-layout engine audio} { source [file join $script_dir $f.tcl] }
         # Only the window procs from talkie.tcl, which starts the app when sourced
         set src [cat [file join $script_dir talkie.tcl]]
-        foreach p {error_text partial_text get_model_path} { eval [lindex [regexp -inline "proc $p .*?\n\}\n" $src] 0] }
+        foreach p {note_text error_text partial_text get_model_path} { eval [lindex [regexp -inline "proc $p .*?\n\}\n" $src] 0] }
         namespace eval ::output { proc reset_textproc {} {} ; proc tid {} { thread::id } }
         set ::saved {}
         proc state_save {v} { lappend ::saved $v }
@@ -209,13 +209,13 @@ test settings-lists-downloads "Settings lists models to download after the insta
         puts "RESULT [entries $menu]"
         $menu invoke end
         update
-        puts "RESULT $::config(whisperov_modelfile) $::engine_loading [offer] [string trim [$::partial get 1.0 end]]"
+        puts "RESULT $::config(whisperov_modelfile) $::engine_loading [offer] <[string trim [$::partial get 1.0 end]]>"
         ::model_server::await {$::config(whisperov_modelfile) eq "folder"}
         puts "RESULT $::engine_loading $::engine::load_label [offer] [entries [menu_of whisperov_modelfile]]"
         wait_loaded
     }
 } -match glob -result "*RESULT {installed (0 MB)} {folder (download, 0 MB)}
-RESULT installed 0 {Downloading folder} Cancel Downloading folder, 0 of 0 MB
+RESULT installed 0 {Downloading folder, 0 of 0 MB} Cancel <>
 *RESULT 1 folder hidden {installed (0 MB)} {folder (0 MB)}*"
 
 test settings-lists-files-to-download "the same list for an engine whose models are files" -constraints tk -body {
@@ -268,7 +268,7 @@ test cancel-offers-again "Cancel goes back to the offer" -constraints tk -body {
         $button invoke
         puts "RESULT [offer] <$::download::active>"
     }
-} -match glob -result "*RESULT {Downloading folder} Cancel
+} -match glob -result "*RESULT {Downloading folder, 0 of 0 MB} Cancel
 RESULT {folder is not installed. Size: 0 MB} Download <>"
 
 test later-choice-wins "a model chosen during a download stays chosen when it ends" -constraints tk -body {
@@ -278,9 +278,10 @@ test later-choice-wins "a model chosen during a download stays chosen when it en
         set ::config(whisperov_modelfile) installed
         ::model_server::await {$::download::active eq ""}
         wait_loaded
-        puts "RESULT $::config(whisperov_modelfile) [file isdirectory [::models::path whisper-ov folder]]"
+        puts "RESULT $::config(whisperov_modelfile) [file isdirectory [::models::path whisper-ov folder]] [
+            regexp -all {folder is downloaded. Choose it in Settings} [$::final get 1.0 end]]"
     }
-} -match glob -result "*RESULT installed 1"
+} -match glob -result "*RESULT installed 1 1"
 
 test quit-during-download "quitting stops the download and removes its files" -constraints tk -body {
     set out [run_download {vad_engine threshold whisperov_modelfile folder} {

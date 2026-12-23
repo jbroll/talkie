@@ -87,11 +87,6 @@ proc model_dir_size {dir} {
     return $total
 }
 
-proc format_model_size {bytes} {
-    if {$bytes >= 1073741824} { return [format %.1f\ GB [expr {$bytes / 1073741824.0}]] }
-    return [format %.0f\ MB [expr {$bytes / 1048576.0}]]
-}
-
 proc sort_by_dir_size {dir names} {
     set sized [lmap n $names {list [model_dir_size [file join $dir $n]] $n}]
     lmap p [lsort -integer -index 0 $sized] {lindex $p 1}
@@ -128,7 +123,7 @@ proc config_refresh_models {} {
         if {$mdir eq "whisper-ov"} {
             set names [sort_by_dir_size $dir $names]
             set ::whisperov_model_labels [lmap n $names {
-                format {%s (%s)} $n [format_model_size [model_dir_size [file join $dir $n]]]
+                format {%s (%s)} $n [::models::megabytes [model_dir_size [file join $dir $n]]]
             }]
         } else {
             set names [lsort $names]

@@ -65,7 +65,7 @@ the NPU; the default is the CPU. `whisper-large-v3-turbo-int8-ov` stays
 available as a multilingual opt-in (NPU: ~2.2 s for 26 s audio; CPU ~8.5 s).
 
 The Model dropdown lists whisper-ov models smallest-first with each
-directory's on-disk size, e.g. `whisper-base.en-int8-ov (81 MB)`. The saved
+directory's on-disk size, e.g. `whisper-base.en-int8-ov (85 MB)`. The saved
 config value stays a plain directory name.
 
 ### NPU compile cache

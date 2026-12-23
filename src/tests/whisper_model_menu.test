@@ -12,13 +12,22 @@ package require json
 
 source [file join $here .. config.tcl]
 
-test format-mb "bytes under 1GB format as MB" -body {
-    format_model_size [expr {81 * 1048576}]
-} -result {81 MB}
-
-test format-gb "bytes over 1GB format as GB" -body {
-    format_model_size [expr {int(1.5 * 1073741824)}]
-} -result {1.5 GB}
+test menu-megabytes "an installed model shows the size its download showed" -setup {
+    set ::env(TALKIE_MODELS) [makeDirectory menu-models]
+    file mkdir [file join $::env(TALKIE_MODELS) whisper-ov m]
+    writeFile [file join $::env(TALKIE_MODELS) whisper-ov m x.bin] [string repeat x 20000000]
+    set ::speech_engines {whisper-ov}
+    array unset ::config
+    array set ::config {speech_engine whisper-ov}
+} -body {
+    config_refresh_models
+    list $::whisperov_model_labels [::models::megabytes 84600427]
+} -cleanup {
+    unset ::env(TALKIE_MODELS)
+    removeDirectory menu-models
+    unset -nocomplain ::speech_engines ::whisperov_model_files ::whisperov_model_labels
+    array unset ::config
+} -result {{{m (20 MB)}} {85 MB}}
 
 test sort-by-size "dirs sort smallest-first" -setup {
     set root [file join /tmp/opencode size-sort-test]

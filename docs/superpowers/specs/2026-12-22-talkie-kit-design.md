@@ -74,7 +74,9 @@ SHA-256, and URLs pinned to a Hugging Face commit. First entries:
   unaffected.
 - **Choosing a model.** Settings lists downloadable models after the installed
   ones, marked `(download, 85 MB)`. Choosing one downloads it, shows progress in
-  the partial-text line as loading does, and then loads it.
+  a row under the partial-text line, `Downloading <name>, 9 of 85 MB` beside a
+  Cancel button, and then loads it. A download never writes to the partial-text
+  line, which holds dictation.
 - **First start.** If the configured model is absent but downloadable, the window
   names it and its size and offers a Download button. Nothing is downloaded
   without that click.

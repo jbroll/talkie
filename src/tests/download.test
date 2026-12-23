@@ -26,6 +26,8 @@ set ::env(TALKIE_MODELS) $root
 set saved_path $::env(PATH)
 
 proc fresh {{mode ok}} {
+    ::download::cancel
+    foreach dir [glob -nocomplain -directory $::root *] { file attributes $dir -permissions 0755 }
     file delete -force {*}[glob -nocomplain -directory $::root *]
     set ::env(PATH) $::saved_path
     set ::download::stall 30
@@ -57,8 +59,8 @@ proc only {args} {
 
 test file-model "a one-file model is saved under its own name, through a redirect" -setup {fresh redirect} -body {
     fetch whisper-cpp tiny.bin
-    list [on_disk] [readFile [file join $root whisper-cpp tiny.bin]] $done $errors [lindex $partials 0] [lindex $partials end]
-} -result {whisper-cpp/tiny.bin {file weights} 1 {} {Downloading tiny.bin, 0 of 0 MB} {}}
+    list [on_disk] [readFile [file join $root whisper-cpp tiny.bin]] $done $errors $partials
+} -result {whisper-cpp/tiny.bin {file weights} 1 {} {}}
 
 test folder-model "a folder model gets every file, and nothing left by an earlier try" -setup {
     fresh
@@ -106,8 +108,57 @@ test cancelled "cancelling stops the program and removes the partial files" -set
     ::download::cancel
     update
     list [file exists /proc/$pid] [on_disk] [glob -nocomplain -directory [file join $root whisper-ov] *] \
-        $done $errors $::download::active [lindex $partials end]
-} -result {0 {} {} 0 {} {} {}}
+        $done $errors $::download::active $partials [after info]
+} -result {0 {} {} 0 {} {} {} {}}
+
+test progress "progress follows the size of the unfinished file" -setup {fresh stall} -body {
+    ::download::start whisper-cpp big.bin {incr ::done}
+    set first $::download::progress
+    ::model_server::await {[string match "*, 2 of*" $::download::progress]}
+    ::download::cancel
+    list $first $::download::progress $partials
+} -result {{Downloading big.bin, 0 of 4 MB} {Downloading big.bin, 2 of 4 MB} {}}
+
+# Puts files in an engine's folder, then makes the folder read-only
+proc read_only {dir args} {
+    foreach name [list . {*}$args] { file mkdir [file join $::root $dir $name] }
+    file attributes [file join $::root $dir] -permissions 0555
+}
+
+test undeletable-part "a leftover that cannot be deleted is reported, and downloads still work" -setup {
+    fresh
+    read_only whisper-ov folder.part
+} -body {
+    fetch whisper-ov folder
+    set shown $errors
+    file attributes [file join $root whisper-ov] -permissions 0755
+    fetch whisper-ov folder
+    list $shown $done [llength $errors] [llength [on_disk]]
+} -match glob -result {{{Download of folder failed.*folder.part*permission denied} {Could not remove */whisper-ov/folder.part:*permission denied}} 1 2 2}
+
+test cancel-undeletable "a cancelled download whose files cannot be deleted is reported" -setup {fresh stall} -body {
+    ::download::start whisper-cpp tiny.bin {incr ::done}
+    ::model_server::await {$::model_server::requests > 0}
+    file attributes [file join $root whisper-cpp] -permissions 0555
+    ::download::cancel
+    list $::download::active $done $errors [after info]
+} -match glob -result {{} 0 {{Could not remove */whisper-cpp/tiny.bin.part:*permission denied}} {}}
+
+test unwritable-folder "a folder that cannot be written gives the URL and the system's reason" -setup {
+    fresh
+    read_only whisper-cpp
+    read_only whisper-ov
+} -body {
+    fetch whisper-cpp tiny.bin
+    fetch whisper-ov folder
+    list $::model_server::requests $errors
+} -match glob -result {0 {{*http://*/tiny.bin: *tiny.bin.part*permission denied} {*http://*/config.json: *folder.part*permission denied}}}
+
+test same-again "choosing the model that is downloading does nothing" -setup {fresh} -body {
+    ::download::start whisper-ov folder {incr ::done}
+    fetch whisper-ov folder
+    list $done $errors
+} -result {1 {}}
 
 test one-at-a-time "a second download is refused, and the first goes on" -setup {fresh} -body {
     ::download::start whisper-ov folder {incr ::done}

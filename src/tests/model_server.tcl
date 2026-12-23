@@ -2,11 +2,11 @@
 namespace eval ::model_server {
     variable mode ok       ;# ok, redirect, missing, corrupt, or stall after half of a file
     variable requests 0
-    variable content {
-        /owner/folder/resolve/rev1/config.json "{}\n"
-        /owner/folder/resolve/rev1/weights.bin "folder weights"
-        /owner/file/resolve/rev2/tiny.bin "file weights"
-    }
+    variable content [list \
+        /owner/folder/resolve/rev1/config.json "{}\n" \
+        /owner/folder/resolve/rev1/weights.bin "folder weights" \
+        /owner/file/resolve/rev2/tiny.bin "file weights" \
+        /owner/file/resolve/rev2/big.bin [string repeat x 4000000]]
 
     proc serve {} {
         variable content
@@ -14,7 +14,8 @@ namespace eval ::model_server {
         set ::models::hub http://127.0.0.1:[lindex [fconfigure $listener -sockname] 2]
         set ::models::downloads [list \
             [list whisper-ov folder owner/folder rev1 [rows /owner/folder/resolve/rev1/ {config.json weights.bin}]] \
-            [list whisper-cpp tiny.bin owner/file rev2 [rows /owner/file/resolve/rev2/ tiny.bin]]]
+            [list whisper-cpp tiny.bin owner/file rev2 [rows /owner/file/resolve/rev2/ tiny.bin]] \
+            [list whisper-cpp big.bin owner/file rev2 [rows /owner/file/resolve/rev2/ big.bin]]]
     }
 
     proc rows {prefix files} {

@@ -192,7 +192,7 @@ Talkie can download these itself:
 | `whisper-cpp` | `ggml-parakeet-tdt-0.6b-v3-q8_0.bin` | 669 MB |
 | `whisper-cpp` | `ggml-base.en.bin` | 148 MB |
 
-Settings lists them after the installed models, marked `(download, 85 MB)`. Choosing one downloads it, shows the progress in the partial-text line, and then loads it. If the model in the settings is missing and is one of these, the window offers it with a Download button. Nothing is downloaded before you click. Cancel or Quit stops a download and removes its files.
+Settings lists them after the installed models, marked `(download, 85 MB)`. Choosing one downloads it, shows the progress in a row under the partial-text line, and then loads it. If the model in the settings is missing and is one of these, the window offers it with a Download button. Nothing is downloaded before you click. Cancel or Quit stops a download and removes its files.
 
 Downloads need `curl`, or `wget` when there is no `curl`, and `sha256sum`. The files come from Hugging Face, from fixed versions listed in `src/models.tcl` with their SHA-256. A model appears under its own name only when every file matches; before that it is `<name>.part`. A failed download shows the address and the reason, and choosing the model again retries. The models go to the folder given by `TALKIE_MODELS`, else to `models/` in a checkout, or `~/.local/share/talkie/models/` (`$XDG_DATA_HOME/talkie/models/`) for a kit.
 

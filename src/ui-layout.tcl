@@ -162,7 +162,7 @@ grid [row .w -sticky news {
 proc show_offer {args} {
     lassign $::missing_model engine name
     if {$::download::active ne ""} {
-        set ::offer_text "Downloading $::download::active"
+        set ::offer_text $::download::progress
         set ::offer_button Cancel
     } elseif {$name ne ""} {
         set size [::models::megabytes [dict get [::models::download $engine $name] size]]
@@ -177,6 +177,7 @@ proc show_offer {args} {
 show_offer
 trace add variable ::missing_model write show_offer
 trace add variable ::download::active write show_offer
+trace add variable ::download::progress write show_offer
 
 proc offer_click {} {
     if {$::download::active ne ""} { ::download::cancel } else { download_model {*}$::missing_model }
@@ -197,7 +198,7 @@ proc download_finished {engine name selected} {
     if {[selected_model $engine] eq $selected} {
         set ::config([::engine::model_config_key $engine]) $name
     } else {
-        ::audio::display_partial "$name is downloaded. Choose it in Settings"
+        note_text "$name is downloaded. Choose it in Settings"
     }
 }
 
