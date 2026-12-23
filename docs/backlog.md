@@ -61,3 +61,11 @@ the setting changes or Talkie restarts. Calling `sync_config` right after
 `tools/kit/main.tcl` refuses a `kit-<id>` folder owned by another user, but does
 not check the `talkie` folder above it. With `XDG_CACHE_HOME` in a shared folder,
 another user who made `talkie/` there could replace the kit while Talkie runs.
+
+## Start or toggle can be missed
+
+Talkie watches `~/.talkie` by its modification time, in whole seconds
+(`jbr::filewatch`). A `start`, `stop` or `toggle` from a key binding in the same
+second as Talkie's own write to that file is not noticed until the next one. This
+can happen as a model finishes loading. The single-instance port, 47823, could
+carry these commands instead.
