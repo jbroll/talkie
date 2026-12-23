@@ -39,3 +39,11 @@ test: 84 ordinary results also exceed 9.
 `src/uinput/uinput.tcl` sends the key codes of a US keyboard. With another
 layout active the wrong characters appear. Characters that a US keyboard lacks,
 such as é, — and curly quotes, are not typed, and the window names them.
+
+## test-distros.sh: two runs at once, and cleanup
+
+`tools/kit/test-distros.sh` has two faults:
+
+- Two runs at the same time write to the same log folder, `build/distros/`.
+- Its cleanup can miss a container that is still being created when the run is
+  stopped, and that container stays.
