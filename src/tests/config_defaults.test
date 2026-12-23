@@ -137,4 +137,35 @@ test ov-cache-single-word "cache default is one word, not split by list expansio
         [info exists ::config(join)] [info exists ::config(talkie)]
 } -result {1 0 0}
 
+test kit-defaults "a kit with no settings file uses Whisper and Silero on the CPU" -setup {
+    file delete [config_file]
+    array unset ::config
+    set ::kit_id abc
+} -body {
+    config_load
+    lmap k {speech_engine whisperov_device whisperov_modelfile vad_engine vad_device} {set ::config($k)}
+} -cleanup {
+    unset ::kit_id
+} -result {whisper-ov CPU whisper-base.en-int8-ov silero CPU}
+
+test kit-older-settings "a kit keeps what a settings file has and fills in the rest" -setup {
+    writeFile [config_file] {{"speech_engine": "vosk"}}
+    array unset ::config
+    set ::kit_id abc
+} -body {
+    config_load
+    list $::config(speech_engine) $::config(vad_engine)
+} -cleanup {
+    unset ::kit_id
+    file delete [config_file]
+} -result {vosk silero}
+
+test checkout-defaults-unchanged "a checkout keeps its defaults" -setup {
+    file delete [config_file]
+    array unset ::config
+} -body {
+    config_load
+    lmap k {speech_engine whisperov_device whisperov_modelfile vad_engine vad_device} {set ::config($k)}
+} -result {sherpa-onnx CPU whisper-base.en-int8-ov threshold CPU}
+
 cleanupTests

@@ -68,7 +68,8 @@ proc config_load {} {
         vad_end_threshold          0.35
         vad_storm_seconds          30
         phrases                    {}
-    } ov_cache_dir [file join $cache_root talkie ov] {*}[array get ::config]]
+    } {*}[expr {[info exists ::kit_id] ? {speech_engine whisper-ov vad_engine silero} : {}}] \
+        ov_cache_dir [file join $cache_root talkie ov] {*}[array get ::config]]
 
     set file [config_file]
     if {![file exists $file]} {

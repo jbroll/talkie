@@ -1,0 +1,171 @@
+#!/usr/bin/env tclsh
+# commands.test - the command line and the self-check.
+# Every run has its own HOME, a stub slim and no network, so none reaches a running Talkie.
+
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+set src [file dirname $here]
+set real_home $::env(HOME)
+set scratch [file tempdir]
+set slim_log [file join $scratch slim.log]
+set state_file [file join $scratch home .talkie]
+
+file mkdir [file join $scratch home pkg install lib] [file join $scratch stub]
+file link -symbolic [file join $scratch home pkg install lib thread3.0.5] \
+    [file join $real_home pkg install lib thread3.0.5]
+writeFile [file join $scratch stub slim] "#!/bin/sh\necho \"\$@\" >>$slim_log\n"
+file attributes [file join $scratch stub slim] -permissions 0755
+
+set ::env(HOME) [file join $scratch home]
+foreach name {XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME} {
+    set ::env($name) [file join $scratch $name]
+}
+set ::env(PATH) [file join $scratch stub]:/usr/bin:/bin
+unset -nocomplain ::env(DISPLAY) ::env(TALKIE_PROGRAM) ::env(TALKIE_KIT_ID)
+
+# talkie <src folder> <argument>... -> {exit status, stdout}
+proc talkie {dir args} {
+    set status 0
+    try {
+        set out [exec -keepnewline unshare -rn timeout 120 [info nameofexecutable] \
+            [file join $dir talkie.tcl] {*}$args 2>/dev/null]
+    } trap CHILDSTATUS {out options} {
+        set status [lindex [dict get $options -errorcode] 2]
+        regsub {child process exited abnormally$} $out "" out
+    }
+    list $status $out
+}
+
+# A copy of the installation, with the named packages replaced by a script or left out
+proc tree {name {replaced {}}} {
+    set dir [file join $::scratch $name src]
+    file mkdir $dir [file join $::scratch $name lib]
+    foreach f [glob -directory $::src *.tcl] { file copy $f $dir }
+    foreach lib [glob -directory $::src -tails */lib] {
+        set package [file dirname $lib]
+        if {![dict exists $replaced $package]} {
+            file mkdir [file join $dir $package]
+            file link -symbolic [file join $dir $lib] [file join $::src $lib]
+        } elseif {[dict get $replaced $package] ne ""} {
+            set stub [file join $dir $lib $package]
+            file mkdir $stub
+            writeFile [file join $stub pkgIndex.tcl] \
+                [list package ifneeded $package 1.0 [dict get $replaced $package]]
+        }
+    }
+    return $dir
+}
+
+proc state {text} { writeFile $::state_file $text }
+proc forget {} { file delete $::state_file $::slim_log }
+proc slim_calls {} {
+    expr {[file exists $::slim_log] ? [string trim [readFile $::slim_log]] : ""}
+}
+
+test state-none "state says not transcribing when there is no state file" -setup forget -body {
+    list [talkie $src state] [file exists $state_file]
+} -result [list [list 0 "{\"transcribing\": false}\n"] 0]
+
+test state-file "state prints the file as it is" -setup {state "{\"transcribing\":true, \"x\":1}\n"} -body {
+    talkie $src state
+} -result [list 0 "{\"transcribing\":true, \"x\":1}\n"]
+
+test start "start writes the state file and mutes" -setup forget -body {
+    list [talkie $src start] [readFile $state_file] [slim_calls]
+} -result [list {0 {}} "{\"transcribing\": true}\n" "mute on"]
+
+test stop "stop writes the state file and unmutes" -setup forget -body {
+    list [talkie $src stop] [readFile $state_file] [slim_calls]
+} -result [list {0 {}} "{\"transcribing\": false}\n" "mute off"]
+
+test start-without-slim "start works where there is no slim" -setup {
+    forget
+    set path $::env(PATH)
+    set ::env(PATH) /usr/bin:/bin
+} -body {
+    list [talkie $src start] [readFile $state_file] [slim_calls]
+} -cleanup {
+    set ::env(PATH) $path
+} -result [list {0 {}} "{\"transcribing\": true}\n" ""]
+
+foreach {name before after mute} {
+    toggle-none  ""                         true  on
+    toggle-off   {{"transcribing": false}}  true  on
+    toggle-true  {{"transcribing": true}}   false off
+    toggle-one   {{"transcribing":1,"a":2}} false off
+} {
+    test $name "toggle flips the state" -setup {
+        forget
+        if {$before ne ""} { state $before\n }
+    } -body {
+        list [talkie $src toggle] [readFile $state_file] [slim_calls]
+    } -result [list {0 {}} "{\"transcribing\": $after}\n" "mute $mute"]
+}
+
+test help "help names the program the user started and every command" -setup {
+    set ::env(TALKIE_PROGRAM) my-talkie
+} -body {
+    lassign [talkie $src --help] status out
+    list $status [string match "Usage: my-talkie *" $out] \
+        [lmap word {state toggle start stop --version --check --help} {
+            if {[string first "  $word " $out] >= 0} continue
+            set word
+        }] [expr {[talkie $src -h] eq [list 0 $out]}]
+} -cleanup {
+    unset ::env(TALKIE_PROGRAM)
+} -result {0 1 {} 1}
+
+test version-checkout "a checkout's version is git describe, with no kit id" -body {
+    talkie $src --version
+} -result [list 0 [exec git -C $src describe --always --dirty]\n]
+
+test version-kit "a kit prints the version built into it and its id" -setup {
+    set dir [tree version-kit]
+    writeFile [file join $scratch version-kit version] "1.2-3-gabc\n"
+    file link -symbolic [file join $scratch version-kit lib thread3.0.5] \
+        [file join $real_home pkg install lib thread3.0.5]
+    set ::env(TALKIE_KIT_ID) 0123abcd
+} -body {
+    talkie $dir --version
+} -cleanup {
+    unset ::env(TALKIE_KIT_ID)
+} -result [list 0 "1.2-3-gabc 0123abcd\n"]
+
+test check-all "check loads every engine and reports the devices" -body {
+    lassign [talkie $src --check] status out
+    set lines [split [string trim $out] \n]
+    list $status [lrange $lines 0 3] \
+        [regexp -line {^whisper-cpp devices: CPU} $out] \
+        [regexp -line {^whisper-ov devices: .*CPU} $out] \
+        [regexp -line {^microphones: \S} $out] \
+        [regexp -line {^/dev/uinput: (can be opened|cannot be opened: .+)$} $out] \
+        [llength $lines]
+} -result {0 {{sherpa-onnx: loads} {vosk: loads} {whisper-cpp: loads} {whisper-ov: loads}} 1 1 1 1 8}
+
+test check-missing "check fails and names the engine whose package is gone" -body {
+    lassign [talkie [tree missing {vosk ""}] --check] status out
+    list $status [regexp -line {^vosk: cannot load: .*vosk} $out] \
+        [regexp -line -all {: loads$} $out]
+} -result {1 1 3}
+
+test check-crash "a library that crashes is its engine's failure" -body {
+    lassign [talkie [tree crash {vosk {exec kill -SEGV [pid]; after 5000}}] --check] status out
+    list $status [regexp -line {^vosk: cannot load: crashed: SIGSEGV$} $out] \
+        [regexp -line -all {: loads$} $out] [regexp -line {^/dev/uinput: } $out]
+} -result {1 1 3 1}
+
+test check-hang "a library that hangs is its engine's failure" -setup {
+    set dir [tree hang {vosk {after 100000}}]
+    interp create probe
+    probe eval [list source [file join $dir commands.tcl]]
+    probe eval {set ::commands::limit 2}
+} -body {
+    probe eval {::commands::child vosk}
+} -cleanup {
+    interp delete probe
+} -result {0 {no answer in 2 s}}
+
+file delete -force $scratch
+cleanupTests

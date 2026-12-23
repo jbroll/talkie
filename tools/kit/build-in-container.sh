@@ -98,7 +98,7 @@ for name in unix filewatch print pipe layout/layout layout/layoutoption layout/l
     cp /build/jbr.tcl/$name.tcl $lib/jbr/${name##*/}-1.0.tm
 done
 cp /build/tcllib/modules/json/*.tcl $lib/tcllib
-cp /build/talkie/talkie.map $payload
+cp /build/talkie/talkie.map /sources/version $payload
 cp /build/talkie/src/*.tcl $payload/src
 rm $payload/src/test_*.tcl
 cp /build/talkie/tools/calibrate-vad.tcl $payload/tools

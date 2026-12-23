@@ -91,6 +91,7 @@ if {![file executable $::kit::script]} {
     ::kit::fail "Talkie cannot run from $::kit::cache: it is mounted noexec, or $::kit::script is not executable"
 }
 set ::env(TALKIE_KIT_ID) $::kit::id
+set ::env(TALKIE_PROGRAM) [lindex [split [readFile /proc/self/cmdline] \0] 0]
 set argv0 $::kit::script
 source $argv0
 ::kit::remove_old

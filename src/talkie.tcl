@@ -32,8 +32,6 @@ proc handle_instance_request {sock addr port} {
     close $sock
 }
 
-check_single_instance
-
 set script_dir [file dirname [file normalize [info script]]]
 if {[info exists ::env(TALKIE_KIT_ID)]} {
     set ::kit_id $::env(TALKIE_KIT_ID)
@@ -48,6 +46,12 @@ if {[info exists ::env(TALKIE_KIT_ID)]} {
 }
 lappend auto_path {*}$::package_paths
 ::tcl::tm::path add {*}$::package_paths
+
+source [file join $script_dir commands.tcl]
+set status [::commands::run $argv]
+if {$status ne ""} { exit $status }
+
+check_single_instance
 
 try {
     package require Tk

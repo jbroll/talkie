@@ -18,6 +18,7 @@ namespace eval ::engine {
     variable engine_registry
     array set engine_registry {
         vosk,command      ""
+        vosk,package      "vosk"
         vosk,type         "critcl"
         vosk,model_dir    "vosk"
         vosk,model_config "vosk_modelfile"
@@ -25,6 +26,7 @@ namespace eval ::engine {
         vosk,emits_partials "yes"
 
         sherpa-onnx,command        ""
+        sherpa-onnx,package        "sherpa"
         sherpa-onnx,type           "critcl"
         sherpa-onnx,model_dir      "sherpa-onnx"
         sherpa-onnx,model_config   "sherpa_modelfile"
@@ -32,6 +34,7 @@ namespace eval ::engine {
         sherpa-onnx,emits_partials "detect"
 
         whisper-ov,command        ""
+        whisper-ov,package        "ov"
         whisper-ov,type           "critcl"
         whisper-ov,model_dir      "whisper-ov"
         whisper-ov,model_config   "whisperov_modelfile"
@@ -39,6 +42,7 @@ namespace eval ::engine {
         whisper-ov,emits_partials "no"
 
         whisper-cpp,command        ""
+        whisper-cpp,package        "whispercpp"
         whisper-cpp,type           "critcl"
         whisper-cpp,model_dir      "whisper-cpp"
         whisper-cpp,model_config   "whispercpp_modelfile"

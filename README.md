@@ -48,6 +48,7 @@ src/
 ├── input_device.tcl    # Finds the configured microphone among PortAudio devices
 ├── audio.tcl           # Result display, transcription state, device enumeration
 ├── models.tcl          # Where models are on disk
+├── commands.tcl        # Command line and self-check
 ├── worker.tcl          # Reusable worker thread abstraction
 ├── output.tcl          # Post-processing (filters, textproc) + uinput typing
 ├── textproc.tcl        # Macro-based text preprocessing and voice commands
@@ -265,6 +266,14 @@ Send needs TkX. See step 5 under Installation.
 ./talkie.sh state       # Display current state as JSON
 ./talkie.sh --help      # Show help
 ```
+The kit file takes the same commands, such as `talkie-<version>-x86_64 toggle`, and two more. From a checkout, use `./talkie.tcl` for these:
+```bash
+talkie-<version>-x86_64 --version   # The version, and the kit's id
+talkie-<version>-x86_64 --check     # Load every engine, and list devices, microphones and /dev/uinput access
+```
+`--check` opens no window. It exits 1 if an engine cannot load.
+
+With no settings file, a kit starts with `whisper-ov` and Silero, both on the CPU.
 
 ### External Control
 ```bash
