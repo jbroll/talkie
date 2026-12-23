@@ -26,7 +26,7 @@ tar -xf /sources/talkie.tar -C /build/talkie
 
 echo "Building Tcl and Tk"
 cd /build/tcl/unix
-run ./configure --prefix=$prefix --disable-shared
+run ./configure --prefix=$prefix --disable-shared --disable-rpath
 run make
 run make install-binaries install-libraries install-headers
 cd /build/tk/unix
@@ -122,15 +122,7 @@ cp $prefix/bin/tclsh9.1 /out
 unzip -q /out/tclsh9.1 'tcl_library/*' -d $vfs >>/out/build.log 2>&1 || [ $? = 1 ]
 
 /kit/check-symbols.sh /out
-if find $payload -name '*.so*' -exec readelf -d {} + | grep -E 'R(UN)?PATH' | grep -vE '\[\$ORIGIN[^:]*\]$'; then
-    echo "These run paths are not relative to \$ORIGIN" >&2
-    exit 1
-fi
-# The makers of OpenVINO and sherpa-onnx left the names of their source files in the libraries
-if grep -rl --exclude-dir={openvino,sherpa-onnx} /home/ $vfs /out/tclsh9.1; then
-    echo "These files name a folder under /home" >&2
-    exit 1
-fi
+/kit/check-paths.sh /out
 cd /out
 find vfs tclsh9.1 -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16 >/build/kit-id
 mv /build/kit-id $vfs

@@ -25,7 +25,8 @@ glslang         d1af4663be   https://github.com/KhronosGroup/glslang/archive/d1a
 spirv-tools     bae21b0ecc   https://github.com/KhronosGroup/SPIRV-Tools/archive/bae21b0eccf2959ae63addd37723403a30eb1070.tar.gz    a8dc95612d2d8f75b3b5a71030043f3bfb72e5038c446d6ca49a997b50482521
 spirv-headers   1.4.370.0    https://github.com/KhronosGroup/SPIRV-Headers/archive/fb1379425b16e58dcbdda7be0f8604a7f5cdce78.tar.gz  392a1bdee677e72186fa1bebca50231bc66a3c266ea3288a8aec5f2ff61e0074
 vulkan-headers  1.4.370.0    https://github.com/KhronosGroup/Vulkan-Headers/archive/ca4ece43971296ea761ab4d80425b2bdc142db71.tar.gz f8824478c88810ab1430de1a603874158fdcf45ab9784dc4d0c30b693ccede13
-# License texts that the archives above lack. libvosk contains Kaldi, OpenFst, OpenBLAS and CLAPACK.
+# License texts that the archives above lack. libvosk contains Kaldi, OpenFst, OpenBLAS and CLAPACK. Its build took
+# Kaldi and OpenFst from branches, so these two texts are from the heads of those branches, not the commits it used.
 licenses/vosk         0.3.45      https://raw.githubusercontent.com/alphacep/vosk-api/cf2560c9f8a49d3d366b433fdabd78c518231bec/COPYING  bb618af833c817ab01c1564bd3ec75ba4b4f9cf30910a4a2168e30a674ee8cc6
 licenses/kaldi        bc5baf1423  https://raw.githubusercontent.com/alphacep/kaldi/bc5baf14231660bd50b7d05788865b4ac6c34481/COPYING     3fd3dd523b1717f1fb2ae40896df943d767fa5e664e46156c2dba7094f0d7172
 licenses/openfst      18e94e6387  https://raw.githubusercontent.com/alphacep/openfst/18e94e63870ebcf79ebb42b7035cd3cb626ec090/COPYING   dd0c6c9378a98b6a0e96b559b285c8506434fe2691eeeef151e8a8c1c492778e
@@ -35,3 +36,17 @@ licenses/sherpa-onnx  1.13.4      https://raw.githubusercontent.com/k2-fsa/sherp
 licenses/onnxruntime  1.27.0      https://raw.githubusercontent.com/microsoft/onnxruntime/8f0278c77bf44b0cc83c098c6c722b92a36ac4b5/LICENSE  2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c
 licenses/onnxruntime-third-party  1.27.0  https://raw.githubusercontent.com/microsoft/onnxruntime/8f0278c77bf44b0cc83c098c6c722b92a36ac4b5/ThirdPartyNotices.txt  0e07b95f3a8d6230037707c5c4a2b554d12c4cb67369669ac255635528ffcee2
 licenses/silero-vad   446da2ad95  https://raw.githubusercontent.com/snakers4/silero-vad/446da2ad95fc90d67a3b12e12ea3f5410b9b3ec4/LICENSE  2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b
+# Code inside libsherpa-onnx-c-api, at the versions its cmake files name
+licenses/kaldi-native-fbank     1.22.3      https://raw.githubusercontent.com/csukuangfj/kaldi-native-fbank/b09e686fe2084732ddd30d1ef80acfc0f13eaf01/LICENSE  cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+licenses/kissfft                febd4caeed  https://raw.githubusercontent.com/mborgerding/kissfft/febd4caeed32e33ad8b2e0bb5ea77542c40f18ec/COPYING  a2840585f8411be8e6826a31ef15ae65c950bd74a2437a73b013398a934ad0c6
+licenses/kaldi-decoder          0.3.0       https://raw.githubusercontent.com/k2-fsa/kaldi-decoder/62fda2d74246a90db9570e46fb16b012f813fae7/LICENSE  cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+licenses/kaldifst               1.8.0       https://raw.githubusercontent.com/k2-fsa/kaldifst/ab5bdd013bdf13921e6aeee77db5722ebf9955fb/LICENSE  a682d6efd1ee5dee08a8e405c233c2c198ea70ae0718129daa83ab58cfe31c5d
+licenses/openfst-sherpa         1.8.5       https://raw.githubusercontent.com/csukuangfj/openfst/dbe9dcc03a1206b9350853d4b12e8b7c33186993/COPYING  4300529197035fd3452350718a0b8cee984e9412c9932d7f35fcde849fc97a4b
+licenses/simple-sentencepiece   0.7         https://raw.githubusercontent.com/pkufool/simple-sentencepiece/62dd423df1d51da5ea06f1c3a046fc04f01b4f39/LICENSE  c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4
+licenses/nlohmann-json          3.12.0      https://raw.githubusercontent.com/nlohmann/json/55f93686c01528224f448c19128836e7df245f72/LICENSE.MIT  46a65cffd1ea955132d95a8dd921640714a8d6b537d2e4e482d31145ae95b603
+licenses/fastcluster            2026-02-25  https://raw.githubusercontent.com/csukuangfj/hclust-cpp/db76039198979ce8d03632ab6ef14fe6accb127c/LICENSE  e361d842da1d290351860ad6dcce2673a1e42e4f873a3ae1ff4eb92c6adaa882
+licenses/eigen-mpl2             5.0.1       https://gitlab.com/libeigen/eigen/-/raw/bc3b39870ecb690a623a3f49149a358b95c5781d/COPYING.MPL2  66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172
+licenses/eigen-bsd              5.0.1       https://gitlab.com/libeigen/eigen/-/raw/bc3b39870ecb690a623a3f49149a358b95c5781d/COPYING.BSD  51928dce36213c5333ba3172e847d735d4c6e9b7ff2722a326c49067155b82eb
+licenses/eigen-apache           5.0.1       https://gitlab.com/libeigen/eigen/-/raw/bc3b39870ecb690a623a3f49149a358b95c5781d/COPYING.APACHE  03379001a7b12a2ec997a25554247d985270b353c10d5bafee9ac8d6519820b7
+licenses/kissfft-bsd            febd4caeed  https://raw.githubusercontent.com/mborgerding/kissfft/febd4caeed32e33ad8b2e0bb5ea77542c40f18ec/LICENSES/BSD-3-Clause  4d6bcab46f27d6d0c878e8305d4bdcfe040d52bf6656b9771f04c9fb9902c0ed
+licenses/darts-clone            0.32h       https://raw.githubusercontent.com/s-yata/darts-clone/87b71afd6cf784953e3c08f24c64203397f3b724/COPYING.md  c6ab19db56ed127201dfb05346ea702ab53c4e387f43eafc343a7f4c2f2ae91e

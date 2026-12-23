@@ -50,4 +50,5 @@ podman run --rm --network=none \
     -v "$PWD/$whisper:/whisper.cpp:ro" \
     talkie-kit-builder bash /kit/build-in-container.sh
 mv $out/talkie "$kit"
+[ "$(stat -c %s "$kit")" -le 90000000 ] || { echo "$kit is over 90 MB" >&2; exit 1; }
 ls -lh "$kit"

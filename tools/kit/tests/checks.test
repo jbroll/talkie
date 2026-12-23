@@ -1,0 +1,73 @@
+#!/usr/bin/env tclsh
+# checks.test - the checks at the end of the kit's build reject what they should.
+# Run by hand after tools/kit/build.sh, whose libraries these tests damage copies of.
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+set payload [file normalize [file join $here .. .. .. build kit vfs payload]]
+set library [file join $payload src pa lib pa linux-x86_64 pa.so]
+if {![file exists $library]} { error "run tools/kit/build.sh first: no $library" }
+set good [readFile $library binary]
+testConstraint notRoot [expr {$::tcl_platform(user) ne "root"}]
+
+# Runs a check on a folder with a good library and the given files; returns its exit code and output
+proc check {script args} {
+    set dir [file tempdir]
+    try {
+        foreach {name data} [list good.so $::good {*}$args] { writeFile [file join $dir $name] binary $data }
+        if {[file exists $dir/unreadable.so]} { file attributes $dir/unreadable.so -permissions 0 }
+        set code [catch {exec [file join $::here .. $script] $dir 2>@1} out opts]
+        if {$code} {
+            set code [lindex [dict get $opts -errorcode] 2]
+            set out [string range $out 0 [string last \n $out]-1]
+        }
+        list $code [string map [list $dir/ ""] $out]
+    } finally { file delete -force $dir }
+}
+proc patched {from to} {
+    if {[string length $from] != [string length $to] || [string first $from $::good] < 0} { error "cannot patch $from" }
+    string map [list $from $to] $::good
+}
+
+test symbols-good "a library below the floor passes" -body {
+    check check-symbols.sh notes.txt hello empty.txt ""
+} -result {0 {}}
+
+test symbols-too-new "a library above the floor is named with the version" -body {
+    check check-symbols.sh new.so [patched GLIBC_2.2.5\0 GLIBC_2.38\0\0]
+} -result {1 {new.so: GLIBC_2.38}}
+
+test symbols-truncated "a truncated library is named" -body {
+    check check-symbols.sh cut.so [string range $good 0 4999]
+} -match glob -result {1 {cut.so: objdump: *}}
+
+test symbols-unreadable "a file that cannot be read is named" -constraints notRoot -body {
+    check check-symbols.sh unreadable.so $good
+} -result {1 {unreadable.so: cannot be read}}
+
+test paths-good "relative run paths and other text pass" -body {
+    check check-paths.sh notes.txt /homework
+} -result {0 {}}
+
+test paths-run-path "a run path outside the kit is named, also beside a library readelf cannot read" -body {
+    set binding [readFile [file join $payload src vosk lib vosk linux-x86_64 vosk.so] binary]
+    set moved [string map {$ORIGIN/../ /opt/ab/../} $binding]
+    list [expr {$moved eq $binding}] [check check-paths.sh bad.so $moved cut.so [string range $good 0 4999]]
+} -match glob -result {0 {1 {*bad.so: ?/opt/ab/../*}}}
+
+test paths-home "a file that names a folder under /home is named" -body {
+    check check-paths.sh notes.txt /home/me
+} -match glob -result {1 {*under /home*notes.txt}}
+
+test paths-home-unreadable "an unreadable file beside a match does not hide it" -constraints notRoot -body {
+    check check-paths.sh notes.txt /home/me unreadable.so $good
+} -match glob -result {1 *}
+
+test paths-truncated "a library readelf cannot read stops the check" -body {
+    check check-paths.sh cut.so [string range $good 0 4999]
+} -match glob -result {1 *}
+
+set failed $::tcltest::numTests(Failed)
+cleanupTests
+exit [expr {$failed > 0}]
