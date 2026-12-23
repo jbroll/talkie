@@ -42,17 +42,38 @@ The build fails if:
 ## Testing
 
 ```bash
-src/tests/run-tests.sh
+src/tests/run-tests.sh            # --no-npu on a machine without one
+make -C src/ov test               # OpenVINO binding, needs the Silero model
+make -C src/sherpa test           # sherpa-onnx binding, needs its library and models
+make -C src/whispercpp test       # whisper.cpp binding, needs its library and both models in MODELS.md
+tclsh src/vosk/tests/vosk.test    # Vosk binding, needs libvosk and a model
 tools/kit/tests/checks.test
 tools/kit/tests/unpack.test
 tools/kit/test-distros.sh build/talkie-<version>-x86_64
 ```
 
-`run-tests.sh` is the suite for a checkout. The other three are run by hand after `build.sh`.
+`run-tests.sh` is the suite for a checkout, run under its own Xvfb. The last three are for the kit and are run by hand after `build.sh`.
 
-`test-distros.sh` runs the kit on every distribution in [install.md](install.md#what-was-tested), three containers at a time. In each it installs only the libraries listed there, runs `--check`, compares a transcription of `test_audio/voice-sample.wav` with the checkout's, and opens the window on a private Xvfb. An extra Debian 12 run plants `json` and `Thread` packages that fail when loaded. Add system names after the kit's path to run only those. It prints `PASS`, `FAIL`, or `SETUP-FAIL` when the packages could not be installed, and keeps logs in `build/distros/`.
+`test-distros.sh` runs the kit on every distribution in [install.md](install.md#what-was-tested), three containers at a time. In each it installs only the libraries listed there, runs `--check`, compares a transcription of `test_audio/voice-sample.wav` with the checkout's, and opens the window on a private Xvfb. An extra Debian 12 run plants `json` and `Thread` packages that fail when loaded. Add system names after the kit's path to run only those. It prints `PASS`, `FAIL`, or `SETUP-FAIL` when the packages did not install or the container or Xvfb did not start, and keeps logs in `build/distros/`.
 
-It needs `podman`, `Xvfb`, `xwininfo`, a built checkout, `build/kit/` from the kit's build, and these models under `models/`: `whisper-ov/whisper-base.en-int8-ov`, `whisper-cpp/ggml-base.en.bin`, `vosk/vosk-model-en-us-0.22-lgraph` and `sherpa-onnx/sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8`.
+It needs `podman`, `Xvfb`, `xwininfo`, `tclsh`, a built checkout, `build/kit/` from the kit's build, and these models under `models/`: `whisper-ov/whisper-base.en-int8-ov`, `whisper-cpp/ggml-base.en.bin`, `vosk/vosk-model-en-us-0.22-lgraph` and `sherpa-onnx/sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8`.
+
+## Landing
+Work reaches `main` through `land <branch>` from org-hooks. This repo has no commit hooks; the `land-ungated` file in the root says so and lets `land` proceed.
+
+## Adding a speech engine
+1. Add an entry to `engine_registry` in `src/engine.tcl`.
+2. Add a critcl package under `src/`, compiled as C++17. Its create command passes a `Recognizer` subclass to `recognizer_command`. Do not use `critcl::cproc` with a `Tcl_Obj*` return type: it crashes on Tcl 9.
+3. Add the package to `src/Makefile`, and its `lib` directory to `auto_path` in `::processing::worker::init` in `src/engine.tcl`.
+4. Add a `stt::create` branch in `src/stt.tcl`.
+
+## Adding a sherpa-onnx model type
+In `src/sherpa/`:
+1. Add a `detect_kind` name marker in `sherpa_procs.tcl`.
+2. Add an entry to `sherpa::offline_files` in `sherpa_procs.tcl`: each config field, then its file patterns in order of preference.
+3. Add any new field to the `offline_fields` table in `sherpa.tcl`. A default goes in `SherpaCreateOfflineCmd`.
+
+`sherpa::load_auto` passes the files it finds to `sherpa::create_offline`.
 
 ## Kit design
 

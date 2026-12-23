@@ -339,34 +339,7 @@ Talkie logs to `~/.config/talkie/feedback.jsonl` (JSON Lines) for analysis.
 - Offline decode scales with utterance length and `sherpa_num_threads`.
 
 ## Development
-
-### Building
-```bash
-cd src && make build       # all critcl packages
-make -C src/ov test        # ov binding tests (needs OpenVINO + the Silero model)
-cd src/sherpa && make test # sherpa binding tests (needs the C lib + models)
-tclsh src/vosk/tests/vosk.test   # Vosk binding tests (needs libvosk + model)
-make -C src/whispercpp test      # whisper.cpp binding tests (needs its library + both models in MODELS.md)
-cd src/tests && tclsh all_tests.tcl
-cd src/tests && ./run-tests.sh --no-npu   # same suite under its own Xvfb, so the Tk tests run headless
-```
-
-### Landing
-Work reaches `main` through `land <branch>` from org-hooks. This repo has no commit hooks; the `land-ungated` file in the root says so and lets `land` proceed.
-
-### Adding a Speech Engine
-1. Add an entry to `engine_registry` in `src/engine.tcl`.
-2. Add a critcl package under `src/`, compiled as C++17. Its create command passes a `Recognizer` subclass to `recognizer_command`. Do not use `critcl::cproc` with a `Tcl_Obj*` return type: it crashes on Tcl 9.
-3. Add the package to `src/Makefile`, and its `lib` directory to `auto_path` in `::processing::worker::init` in `src/engine.tcl`.
-4. Add a `stt::create` branch in `src/stt.tcl`.
-
-### Adding a sherpa-onnx model type
-In `src/sherpa/`:
-1. Add a `detect_kind` name marker in `sherpa_procs.tcl`.
-2. Add an entry to `sherpa::offline_files` in `sherpa_procs.tcl`: each config field, then its file patterns in order of preference.
-3. Add any new field to the `offline_fields` table in `sherpa.tcl`. A default goes in `SherpaCreateOfflineCmd`.
-
-`sherpa::load_auto` passes the files it finds to `sherpa::create_offline`.
+[docs/development.md](docs/development.md) covers building, testing, landing and adding engines.
 
 ### Adding Voice Commands
 Edit `talkie.map`:
