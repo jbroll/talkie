@@ -425,14 +425,14 @@ test no-tkx "without TkX Send only copies" -constraints tk -body {
     phrases_cleanup
 } -result {{Target: none (TkX not loaded)} {} {} x}
 
-test claim-toplevel "extra toplevels, including Dialog class, get a client machine" -constraints tk -body {
+test claim-toplevel "toplevels, including Dialog class, get the name this machine gives itself" -constraints tk -body {
     toplevel .t
     toplevel .d -class Dialog
     update
-    list [expr {[wm client .t] ne ""}] [expr {[wm client .d] ne ""}]
+    list [wm client .t] [wm client .d]
 } -cleanup {
     destroy .t .d
-} -result {1 1}
+} -result [lrepeat 2 [exec uname -n]]
 
 test right-click-release "Send is bound to button release, not press" -constraints tk -body {
     phrases_reset; phrases_init

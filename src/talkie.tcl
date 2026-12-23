@@ -71,7 +71,6 @@ package require jbr::filewatch
 
 tk appname Talkie
 wm title . Talkie
-wm client . [info hostname]
 wm command . [list [info nameofexecutable] {*}[expr {[info exists ::kit_id] ? "" : $::argv0}] {*}$::argv]
 wm protocol . WM_DELETE_WINDOW quit
 

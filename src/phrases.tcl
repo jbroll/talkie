@@ -22,8 +22,9 @@ proc phrases_x_activate {id time} { TkX::activate_id $id $time }
 
 # Tk sets _NET_WM_PID only on a toplevel with WM_CLIENT_MACHINE; without it
 # Settings and message boxes report pid 0 and would become targets.
+# [info hostname] can be a DNS name, and xfwm4 then adds "(on NAME)" to the title.
 proc phrases_claim_toplevel {w} {
-    if {[winfo toplevel $w] eq $w} { catch {wm client $w [info hostname]} }
+    if {[winfo toplevel $w] eq $w} { catch {wm client $w [string trim [readFile /proc/sys/kernel/hostname]]} }
 }
 bind all <Map> {+phrases_claim_toplevel %W}
 
