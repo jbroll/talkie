@@ -48,7 +48,7 @@ proc run_simple_test {} {
     .status configure -text "Step 2: Testing uinput initialization..." -fg blue
     update
 
-    if {[catch {uinput::init} result]} {
+    if {[catch {uinput::init /dev/uinput} result]} {
         puts "✗ UInput init failed: $result"
         .status configure -text "✗ UInput init failed" -fg red
         return

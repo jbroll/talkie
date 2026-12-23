@@ -81,11 +81,19 @@ critcl::ccode {
         return 0;
     }
 
-    static int uinput_init_device() {
-        if (device.initialized) return 0;
+    static int uinput_fail(Tcl_Interp *interp, const char *action, const char *path) {
+        const char *reason = Tcl_PosixError(interp);
+        if (device.fd >= 0) close(device.fd);
+        device.fd = -1;
+        Tcl_SetObjResult(interp, Tcl_ObjPrintf("cannot %s %s: %s", action, path, reason));
+        return TCL_ERROR;
+    }
 
-        device.fd = open("/dev/uinput", O_WRONLY | O_NONBLOCK);
-        if (device.fd < 0) return -1;
+    static int uinput_init_device(Tcl_Interp *interp, const char *path) {
+        if (device.initialized) return TCL_OK;
+
+        device.fd = open(path, O_WRONLY | O_NONBLOCK);
+        if (device.fd < 0) return uinput_fail(interp, "open", path);
 
         struct uinput_user_dev uidev;
         memset(&uidev, 0, sizeof(uidev));
@@ -95,26 +103,12 @@ critcl::ccode {
         uidev.id.product = 0x5678;
         uidev.id.version = 1;
 
-        if (setup_key_events() < 0) {
-            close(device.fd);
-            device.fd = -1;
-            return -1;
-        }
-
-        if (write(device.fd, &uidev, sizeof(uidev)) < 0) {
-            close(device.fd);
-            device.fd = -1;
-            return -1;
-        }
-
-        if (ioctl(device.fd, UI_DEV_CREATE) < 0) {
-            close(device.fd);
-            device.fd = -1;
-            return -1;
-        }
+        if (setup_key_events() < 0
+            || write(device.fd, &uidev, sizeof(uidev)) < 0
+            || ioctl(device.fd, UI_DEV_CREATE) < 0) return uinput_fail(interp, "set up", path);
 
         device.initialized = 1;
-        return 0;
+        return TCL_OK;
     }
 
     // Character to key mapping - using exact Linux input key codes
@@ -145,8 +139,6 @@ critcl::ccode {
 
     // Type a single character - using correct key mappings
     static void uinput_type_char(char c) {
-        if (!device.initialized) return;
-
         // Handle uppercase letters (shift + letter)
         if (c >= 'A' && c <= 'Z') {
             int key = char_to_key(c + 32); // Convert to lowercase and get key
@@ -191,8 +183,6 @@ critcl::ccode {
 
     // Type a string
     static void uinput_type_string(const char *str) {
-        if (!device.initialized || !str) return;
-
         for (int i = 0; str[i]; i++) {
             uinput_type_char(str[i]);
         }
@@ -209,12 +199,17 @@ critcl::ccode {
     }
 }
 
-critcl::cinit {
-    uinput_init_device();
-} ""
+critcl::cproc uinput::init {Tcl_Interp* interp char* path} ok {
+    return uinput_init_device(interp, path);
+}
 
-critcl::cproc uinput::type {char* text} void {
+critcl::cproc uinput::type {Tcl_Interp* interp char* text} ok {
+    if (!device.initialized) {
+        Tcl_SetObjResult(interp, Tcl_NewStringObj("the keyboard device is not open", -1));
+        return TCL_ERROR;
+    }
     uinput_type_string(text);
+    return TCL_OK;
 }
 
 critcl::cproc uinput::set_typing_delay {int delay_ms} void {

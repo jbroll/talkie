@@ -1,0 +1,152 @@
+#!/usr/bin/env tclsh
+# startup.test - a start of the whole program, and what it tells the user when something is wrong.
+# Each run has its own HOME, X server and network, and a plain file in place of /dev/uinput.
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+set src [file dirname $here]
+set tclsh [info nameofexecutable]
+set scratch [file tempdir]
+set device [file join $scratch device]
+set home [file join $scratch home]
+set real_home $::env(HOME)
+
+foreach dir {.local/lib/tcllib2.0 lib/tcl8/site-tcl pkg/install/lib/thread3.0.5} {
+    file mkdir [file dirname [file join $home $dir]]
+    file link -symbolic [file join $home $dir] [file join $real_home $dir]
+}
+
+# The program can only start once the file has replaced the device. exit status, then all output
+proc sandbox {args} {
+    set code [catch {exec env -u TALKIE_MODELS -u TALKIE_PROGRAM HOME=$::home XDG_CONFIG_HOME=$::home/config \
+        XDG_CACHE_HOME=$::home/cache XDG_DATA_HOME=$::home/data timeout -k 5 60 \
+        unshare -cnm --keep-caps sh -c {
+            ip link set lo up && mount --bind "$1" /dev/uinput && shift &&
+            exec setpriv --ambient-caps=-all --inh-caps=-all "$@"
+        } sh $::device {*}$args 2>@1} out options]
+    if {$code} {
+        set code [lindex [dict get $options -errorcode] 2]
+        regsub {\n?child process exited abnormally$} $out "" out
+    }
+    list $code $out
+}
+
+writeFile $device ""
+testConstraint sandbox [expr {[auto_execok Xvfb] ne "" && [lindex [sandbox true] 0] == 0}]
+if {[testConstraint sandbox]} {
+    set server [open |[list Xvfb -displayfd 1 -screen 0 1024x768x24 -nolisten tcp 2>/dev/null]]
+    set display :[gets $server]
+}
+
+# A copy of the program that runs a script once it has started, without the named files
+proc start {script {without {}} {settings {}}} {
+    set root [file join $::scratch app]
+    file delete -force $root $::home/config $::home/cache $::home/data $::home/.config
+    file mkdir $root/src $root/tools $root/lib $::home/config
+    foreach f [glob -directory $::src *.tcl] { file copy $f $root/src }
+    file copy $::src/../talkie.map $root
+    file copy $::src/../tools/calibrate-vad.tcl $root/tools
+    foreach lib [glob -directory $::src -tails */lib] {
+        file mkdir [file dirname $root/src/$lib]
+        file link -symbolic $root/src/$lib $::src/$lib
+    }
+    # Where a kit has its packages
+    file link -symbolic $root/lib/tk9.1 $::tk_folder
+    foreach dir [glob $::home/.local/lib/* $::home/lib/tcl8/site-tcl/jbr $::home/pkg/install/lib/*] {
+        file link -symbolic $root/lib/[file tail $dir] [file normalize $dir]
+    }
+    foreach f $without { file delete $root/$f }
+    set out [open $root/src/talkie.tcl a]
+    puts $out {
+        proc dictate {text} {
+            thread::send [::output::tid] [list ::output::worker::submit_final $text 100 0]
+            update
+        }
+        proc shown {} { string trim [$::final get 1.0 end] }
+        update
+    }
+    puts $out $script\nquit
+    close $out
+    lindex [sandbox env DISPLAY=$::display {*}$settings $::tclsh $root/src/talkie.tcl] 1
+}
+set tk_folder [lindex [glob {*}[lmap dir $auto_path {file join $dir tk9.1}]] 0]
+set cannot {
+    dictate "hello there"
+    dictate "good bye"
+    puts "RESULT [regexp -all {Talkie cannot type} [shown]] [regexp {Hello there.*good bye} [shown]] [shown]"
+}
+set how {https://apps.rkroll.com/talkie/ ("Allow typing") or docs/install.md says how to allow it}
+
+test typing-not-allowed "no access to /dev/uinput is shown once, with the way to allow it, and text is still shown" \
+    -constraints sandbox -setup {file attributes $device -permissions 0} -body {
+    start $cannot
+} -cleanup {file attributes $device -permissions 0600
+} -match glob -result "*RESULT 1 1 *ERROR: Talkie cannot type: *open \"/dev/uinput\": permission denied. $how*"
+
+test typing-setup-fails "a device that opens but cannot be set up is shown the same way" -constraints sandbox -body {
+    start $cannot
+} -match glob -result "*RESULT 1 1 *ERROR: Talkie cannot type: cannot set up /dev/uinput: inappropriate ioctl for device. $how*"
+
+test typing-package-missing "a uinput package that does not load is shown, and text is still shown" -constraints sandbox -body {
+    start $cannot src/uinput/lib
+} -match glob -result "*RESULT 1 1 *ERROR: Talkie cannot type: can't find package uinput. $how*"
+
+test output-worker-fails "an output worker that does not start is shown, and the window opens" -constraints sandbox -body {
+    start {puts "RESULT [shown]"} src/textproc.tcl
+} -match glob -result "*RESULT *ERROR: Talkie cannot type or show text: *textproc.tcl*no such file*"
+
+test missing-model-hint "the hint for a missing model names no other engine" -constraints sandbox -body {
+    set out [start {}]
+    list [string match "*open Settings to choose another.*" $out] [string match "*e.g.*" $out]
+} -result {1 0}
+
+test background-error "a background error reaches the window and stderr" -constraints sandbox -body {
+    start {
+        after 0 {error boom}
+        update
+        puts "RESULT [shown]"
+    }
+} -match glob -result "*Background error: boom*RESULT *ERROR: *boom*"
+
+test log-checkout "a checkout logs what it typed, readable by the user only" -constraints sandbox -body {
+    start {dictate "hello there"}
+    set log $home/.config/talkie/feedback.jsonl
+    list [string match "*Hello there*" [readFile $log]] [file attributes $log -permissions]
+} -result {1 0o600}
+
+test log-kit "a kit does not log what it typed" -constraints sandbox -body {
+    set out [start {
+        dictate "hello there"
+        puts "RESULT $::kit_id [regexp {Hello there} [shown]]"
+    } {} TALKIE_KIT_ID=test]
+    list [regexp {RESULT test 1} $out] [file exists $home/.config/talkie]
+} -result {1 0}
+
+test second-start "a second start raises the first one's window and says so" -constraints sandbox -body {
+    writeFile $scratch/first.tcl {
+        socket -server {apply {{channel args} { puts "FIRST [gets $channel]"; close $channel }}} -myaddr localhost 47823
+        set second [open |[list {*}$argv 2>@1]]
+        fconfigure $second -blocking 0
+        fileevent $second readable {
+            append said [read $second]
+            if {[eof $second]} { set done 1 }
+        }
+        vwait done
+        fconfigure $second -blocking 1
+        puts "SECOND [catch {close $second}] [string trim $said]"
+    }
+    sandbox env -u DISPLAY $tclsh $scratch/first.tcl $tclsh $src/talkie.tcl
+} -result {0 {FIRST raise
+SECOND 0 Talkie is already running. Its window was raised}}
+
+test no-display "a start without an X display says so and exits 1" -constraints sandbox -body {
+    sandbox env -u DISPLAY $tclsh $src/talkie.tcl
+} -result {1 {Talkie needs an X display}}
+
+if {[testConstraint sandbox]} {
+    exec kill [pid $server]
+    catch {close $server}
+}
+file delete -force $scratch
+cleanupTests

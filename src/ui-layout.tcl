@@ -7,10 +7,6 @@ package require jbr::layoutdialog
 package require jbr::layoutoptmenu
 source [file join [file dirname [file normalize [info script]]] download.tcl]
 
-proc bgerror { args } {
-    print {*}$args
-}
-
 # UI to App interface is composed of these global variables
 #
 #

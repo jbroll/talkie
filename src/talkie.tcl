@@ -1,10 +1,11 @@
 #!/usr/bin/env tclsh
 # talkie.tcl - Tcl version of Talkie
 
-# Redefine bgerror to show errors on stderr instead of dialog
+# On stderr and in the window once it is there, instead of Tk's dialog
 proc bgerror {message} {
     puts stderr "Background error: $message"
     puts stderr $::errorInfo
+    if {[info commands ::error_text] ne ""} { error_text $message }
 }
 
 # Single instance enforcement
@@ -16,6 +17,7 @@ proc check_single_instance {} {
         puts $sock "raise"
         flush $sock
         close $sock
+        puts stderr "Talkie is already running. Its window was raised"
         exit 0
     }
 
@@ -75,11 +77,9 @@ wm protocol . WM_DELETE_WINDOW quit
 
 lappend auto_path [file join $script_dir pa lib pa]
 lappend auto_path [file join $script_dir audio lib audio]
-lappend auto_path [file join $script_dir uinput lib uinput]
 
 package require pa
 package require audio
-package require uinput
 
 # Global state - using integer values to match ui-layout.tcl interface
 set ::transcribing 0
@@ -182,54 +182,6 @@ proc partial_text {text} {
     $::partial delete 1.0 end
     $::partial insert end $text
     $::partial config -state disabled
-}
-
-#
-# Check uinput access after GUI is ready
-#
-proc check_uinput_access {} {
-    if {![file exists /dev/uinput]} {
-        puts "ERROR: /dev/uinput device not found"
-        puts "       Run: sudo modprobe uinput"
-        return false
-    }
-
-    if {![file writable /dev/uinput]} {
-        set groups [exec groups]
-        puts "ERROR: Cannot write to /dev/uinput"
-        puts "       Current groups: $groups"
-        puts ""
-        puts "       Fix for Void Linux:"
-        puts "         sudo chgrp input /dev/uinput"
-        puts "         sudo chmod 660 /dev/uinput"
-        puts "       Or install the uinput-perms runit service."
-        puts ""
-        puts "       If not in input group:"
-        puts "         sudo usermod -a -G input $::env(USER)"
-        puts "         Then logout and login again"
-        return false
-    }
-
-    return true
-}
-
-proc check_and_display_uinput_status {} {
-    if {![check_uinput_access]} {
-        set error_msg "⚠️ KEYBOARD SIMULATION DISABLED\n\n"
-        append error_msg "uinput device access failed. To fix:\n\n"
-        append error_msg "1. Load uinput module:\n"
-        append error_msg "   sudo modprobe uinput\n\n"
-        append error_msg "2. Set device permissions (Void Linux):\n"
-        append error_msg "   sudo chgrp input /dev/uinput\n"
-        append error_msg "   sudo chmod 660 /dev/uinput\n"
-        append error_msg "   Or install the uinput-perms runit service.\n\n"
-        append error_msg "3. Add user to input group (if needed):\n"
-        append error_msg "   sudo usermod -a -G input $::env(USER)\n"
-        append error_msg "   Then logout and login again\n\n"
-        append error_msg "Current groups: [exec groups]\n"
-
-        after idle [list $::final insert end $error_msg]
-    }
 }
 
 after idle {

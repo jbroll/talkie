@@ -20,6 +20,7 @@ proc ::uinput::type {t} { lappend ::typed $t }
 
 proc filter_reset {} {
     set ::output::worker::initialized 1
+    set ::output::worker::can_type 1
     set ::output::worker::main_tid main
     array set ::config {confidence_threshold 100}
     catch {array set ::output::worker::config {confidence_threshold 100}}
@@ -100,5 +101,41 @@ test duration-defaults-zero "submit_final without duration sends 0" -setup {
     set scripts [lmap call [::thread::calls] {dict get $call script}]
     lindex [lsearch -inline -glob $scripts "*display_final*"] end
 } -result 0
+
+proc errors {} {
+    concat {*}[lmap call [::thread::calls] {
+        if {![string match "::audio::display_error *" [dict get $call script]]} continue
+        lrange [dict get $call script] 1 end
+    }]
+}
+
+foreach {name type} {
+    dictated {::output::worker::submit_final $text 100 93.0}
+    guide    {::output::worker::type_text $text}
+} {
+    test untypable-$name "the window names the characters a US keyboard lacks, each once" -setup {
+        filter_reset
+    } -body {
+        set text "caf\u00e9 \u2014 na\u00efve caf\u00e9"
+        eval $type
+        list [expr {$::typed eq [list $text]}] [errors]
+    } -result [list 1 [list "Not typed: \u00e9 (U+00E9), \u00ef (U+00EF), \u2014 (U+2014). Talkie types only what a US keyboard has"]]
+}
+
+test typable "every character of a US keyboard is typed without a message" -setup {
+    filter_reset
+} -body {
+    set text [join [lmap code [lseq 32 126] {format %c $code}] ""]\t\n
+    ::output::worker::type_text $text
+    list [expr {$::typed eq [list $text]}] [errors]
+} -result {1 {}}
+
+test cannot-type "without access to the keyboard device nothing is typed and no character is reported" -setup {
+    filter_reset
+    set ::output::worker::can_type 0
+} -body {
+    ::output::worker::type_text "caf\u00e9"
+    list $::typed [errors]
+} -result {{} {}}
 
 cleanupTests

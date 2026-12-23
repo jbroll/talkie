@@ -2,6 +2,7 @@
 namespace eval ::commands {
     variable src [file dirname [file normalize [info script]]]
     variable limit 60  ;# seconds a check may take
+    variable uinput_device /dev/uinput
 
     # The exit status, or "" when the window should open
     proc run {argv} {
@@ -76,7 +77,8 @@ If no command is given, launches the Talkie GUI."
         foreach line $devices { puts $line }
         lassign [child microphones] ok found
         puts "microphones: [expr {!$ok ? "cannot list: $found" : $found eq "" ? "none" : $found}]"
-        puts "/dev/uinput: [uinput]"
+        set denied [uinput_error]
+        puts "/dev/uinput: [expr {$denied eq "" ? "can be opened" : "cannot be opened: $denied"}]"
         return $status
     }
 
@@ -136,10 +138,11 @@ If no command is given, launches the Talkie GUI."
         ::${package}::$listing
     }
 
-    proc uinput {} {
+    # Why the device for typing cannot be opened, or ""
+    proc uinput_error {} {
+        variable uinput_device
         # Without CREAT, so that a missing device is not made as a file
-        if {[catch {open /dev/uinput {WRONLY NONBLOCK}} channel]} { return "cannot be opened: $channel" }
+        if {[catch {open $uinput_device {WRONLY NONBLOCK}} channel]} { return $channel }
         close $channel
-        return "can be opened"
     }
 }

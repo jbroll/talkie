@@ -13,25 +13,13 @@ namespace eval ::output {
         namespace eval ::output::worker {
             variable initialized 0
             variable main_tid ""
-            variable script_dir ""
+            variable can_type 0
 
-            proc init {main_tid_arg script_dir_arg typing_delay} {
+            # Returns why nothing can be typed, or "". Text is shown either way
+            proc init {main_tid_arg script_dir typing_delay device} {
                 variable main_tid $main_tid_arg
-                variable script_dir $script_dir_arg
                 variable initialized
-
-                # Set up auto_path for uinput package
-                lappend ::auto_path [file join $script_dir uinput lib uinput]
-
-                # Load uinput package
-                if {[catch {package require uinput} err]} {
-                    return [list status error message "Failed to load uinput: $err"]
-                }
-
-                # Set typing delay
-                if {[catch {uinput::set_typing_delay $typing_delay} err]} {
-                    return [list status error message "Failed to set typing delay: $err"]
-                }
+                variable can_type
 
                 # Post-processing setup (textproc + feedback), formerly the GEC worker's job
                 array set ::config { confidence_threshold 100 }
@@ -43,7 +31,35 @@ namespace eval ::output {
                 ::feedback::init
 
                 set initialized 1
-                return [list status ok message "Output worker initialized"]
+
+                lappend ::auto_path [file join $script_dir uinput lib uinput]
+                try {
+                    package require uinput
+                    uinput::set_typing_delay $typing_delay
+                    uinput::init $device
+                    set can_type 1
+                    return ""
+                } on error {message} {
+                    return $message
+                }
+            }
+
+            proc type {text} {
+                variable main_tid
+                variable can_type
+                if {!$can_type} return
+
+                try {
+                    uinput::type $text
+                } on error {message} {
+                    puts stderr "Output worker: typing error: $message"
+                    return
+                }
+                set missing [lsort -unique [regexp -all -inline {[^ -~\t\n]} $text]]
+                if {![llength $missing]} return
+                set named [lmap c $missing {format "%s (U+%04X)" $c [scan $c %c]}]
+                thread::send -async $main_tid [list ::audio::display_error \
+                    "Not typed: [join $named ", "]. Talkie types only what a US keyboard has"]
             }
 
             # Post-process and type a final utterance.
@@ -81,11 +97,7 @@ namespace eval ::output {
 
                 if {$text ne ""} {
                     ::feedback::inject $text
-                    try {
-                        uinput::type $text
-                    } on error {err info} {
-                        puts stderr "Output worker: typing error: $err"
-                    }
+                    type $text
                 }
 
                 thread::send -async $main_tid [list ::audio::display_final $text $confidence $vosk_ms $duration]
@@ -109,17 +121,13 @@ namespace eval ::output {
                     return
                 }
 
-                try {
-                    uinput::type $text
-                } on error {err info} {
-                    puts stderr "Output worker: typing error: $err"
-                }
+                type $text
             }
 
             proc set_delay {delay_ms} {
-                variable initialized
+                variable can_type
 
-                if {!$initialized} {
+                if {!$can_type} {
                     return
                 }
 
@@ -131,15 +139,15 @@ namespace eval ::output {
             }
 
             proc close {} {
-                variable initialized
+                variable can_type
 
-                if {!$initialized} {
+                if {!$can_type} {
                     return
                 }
 
                 try {
                     uinput::cleanup
-                    set initialized 0
+                    set can_type 0
                 } on error {err info} {
                     puts stderr "Output worker: cleanup error: $err"
                 }
@@ -152,38 +160,31 @@ namespace eval ::output {
         variable worker_name
         variable worker_script
 
-        set main_tid [thread::id]
-
-        puts "Initializing output thread for keyboard simulation..."
-
-        # Create worker thread using worker module
-        set worker_tid [::worker::create $worker_name $worker_script]
-
-        puts "  Worker thread: $worker_tid"
-        puts "  Main thread: $main_tid"
-
         # Get typing delay from config (default 10ms)
         set typing_delay 10
         if {[info exists ::config(typing_delay_ms)]} {
             set typing_delay $::config(typing_delay_ms)
         }
 
-        # Initialize worker thread
-        set response [::worker::send $worker_name [list ::output::worker::init \
-            $main_tid $::script_dir $typing_delay]]
-
-        # Check response
-        if {[dict get $response status] ne "ok"} {
-            puts "ERROR: Output worker initialization failed: [dict get $response message]"
+        try {
+            ::worker::create $worker_name $worker_script
+            set reason [::worker::send $worker_name [list ::output::worker::init \
+                [thread::id] $::script_dir $typing_delay $::commands::uinput_device]]
+        } on error {message} {
             ::worker::destroy $worker_name
-            return false
+            return [report "cannot type or show text: $message"]
         }
+        set denied [::commands::uinput_error]
+        if {$denied ne ""} { set reason $denied }
+        if {$reason ne ""} {
+            return [report "cannot type: $reason. https://apps.rkroll.com/talkie/ (\"Allow typing\") or docs/install.md says how to allow it"]
+        }
+        puts "✓ Output worker ready, typing delay ${typing_delay}ms"
+    }
 
-        puts "✓ Output worker thread initialized successfully"
-        puts "  [dict get $response message]"
-        puts "  Typing delay: ${typing_delay}ms"
-
-        return true
+    proc report {message} {
+        puts stderr "ERROR: Talkie $message"
+        ::audio::display_error "Talkie $message"
     }
 
     # Asynchronously send text to output thread for typing

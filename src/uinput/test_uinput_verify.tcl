@@ -33,7 +33,7 @@ proc run_test {} {
     update
 
     # Initialize uinput
-    if {[catch {uinput::init} result]} {
+    if {[catch {uinput::init /dev/uinput} result]} {
         .status configure -text "FAILED: uinput init error: $result" -fg red
         puts "FAIL: uinput initialization failed: $result"
         return

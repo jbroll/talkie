@@ -20,7 +20,7 @@ proc config_init {} {
     if {[::audio::initialize]} {
         ::output::sync_config
     } else {
-        puts "WARNING: speech engine '[set ::config(speech_engine)]' unavailable — open Settings to choose another (e.g. sherpa-onnx or vosk)."
+        puts "WARNING: speech engine '[set ::config(speech_engine)]' unavailable — open Settings to choose another."
     }
 
     config_refresh_models

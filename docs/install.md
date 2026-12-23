@@ -7,6 +7,7 @@ The kit is one file, `talkie-<version>-x86_64`, with Talkie, its speech engines 
 - An x86-64 processor.
 - glibc 2.28 or newer. Alpine and other musl systems do not work.
 - An X display.
+- A US keyboard layout. Talkie types the ASCII characters of a US keyboard. With another layout active, wrong characters appear.
 - The [libraries below](#libraries).
 - Disk space: 78 MB for the file, 231 MB unpacked, plus the models.
 - To download models: `curl` or `wget`, and `sha256sum`.
@@ -48,7 +49,7 @@ Downloaded models go to `~/.local/share/talkie/models/` (`$XDG_DATA_HOME/talkie/
 
 ## Typing: `/dev/uinput`
 
-Talkie types through `/dev/uinput`. Many systems let only root open it. These commands load the module at every boot and let the `input` group use it:
+Talkie types through `/dev/uinput`. Many systems let only root open it. The window then says `Talkie cannot type` when it starts, and dictated text appears only in the window. These commands load the module at every boot and let the `input` group use it:
 
 ```bash
 sudo modprobe uinput
@@ -60,6 +61,8 @@ sudo usermod -a -G input $USER
 ```
 
 Log out and in again. A member of the `input` group can also read every keyboard and mouse, so any program you run can see what you type. Any program you run can also type into your windows through `/dev/uinput`.
+
+Talkie sends the keys of a US keyboard, so switch to a US layout before you dictate. It leaves out characters that a US keyboard lacks, such as é and —, and the window names them.
 
 ## Microphone and sound server
 

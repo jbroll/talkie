@@ -33,3 +33,9 @@ test: 84 ordinary results also exceed 9.
 
 - Real speech in the same segment as a loop is dropped with it.
 - The decode still runs to its token limit first, so the delay remains.
+
+## Other keyboard layouts and characters
+
+`src/uinput/uinput.tcl` sends the key codes of a US keyboard. With another
+layout active the wrong characters appear. Characters that a US keyboard lacks,
+such as é, — and curly quotes, are not typed, and the window names them.
