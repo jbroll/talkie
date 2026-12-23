@@ -184,7 +184,7 @@ Place under the `models/` directory, or set `TALKIE_MODELS` to another folder la
 - **sherpa-onnx**: `models/sherpa-onnx/<any supported model>` — all sherpa models (streaming, Parakeet, Moonshine, Whisper, SenseVoice, Canary) live here and appear together in the Model dropdown; the engine auto-detects the kind. See [MODELS.md](MODELS.md).
 - **whisper-cpp**: `models/whisper-cpp/<model>.bin`
 
-Talkie downloads four `whisper-ov` and `whisper-cpp` models itself, see [MODELS.md](MODELS.md#downloads).
+Talkie downloads 18 `whisper-ov`, `whisper-cpp` and `sherpa-onnx` models itself, see [MODELS.md](MODELS.md#downloads).
 
 ### Data Files
 - `talkie.map` — voice command macro definitions

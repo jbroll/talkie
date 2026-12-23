@@ -37,13 +37,13 @@ chmod +x talkie-*-x86_64
 
 The first start unpacks to `~/.cache/talkie/`, which must allow programs to run (not mounted `noexec`). Only one Talkie runs at a time; starting a second one raises the first one's window.
 
-A new installation uses `whisper-ov` on the CPU with `whisper-base.en-int8-ov` (85 MB). The window offers that model with a download icon to click.
+A new installation uses `whisper-ov` on the CPU with Whisper base (`whisper-base.en-int8-ov`, 85 MB). The window offers that model with a download icon to click.
 
 To start and stop dictation from a key binding, bind a key to `talkie-<version>-x86_64 toggle`.
 
 ## Models
 
-Talkie downloads four models itself, two for `whisper-ov` and two for `whisper-cpp`. Config lists those of the engine chosen under Speech Engine. [MODELS.md](../MODELS.md#downloads) lists them.
+Talkie downloads 18 models itself: five for `whisper-ov`, eight for `whisper-cpp` and five for `sherpa-onnx`. Config lists those of the engine chosen under Speech Engine, and marks the ones that are not installed with a download icon. [MODELS.md](../MODELS.md#downloads) lists them.
 
 Downloaded models go to `~/.local/share/talkie/models/` (`$XDG_DATA_HOME/talkie/models/`). Put other models in the same folder, in a subfolder named for the engine: `vosk/`, `sherpa-onnx/`, `whisper-ov/` or `whisper-cpp/`. `TALKIE_MODELS` names a different folder.
 

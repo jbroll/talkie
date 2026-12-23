@@ -795,7 +795,7 @@ namespace eval ::engine {
         if {$::input_device eq ""} { return [fail [no_microphone]] }
 
         puts "Loading $engine_name engine (type: $engine_type), model $model_path"
-        set load_label $::config($cfg_key)
+        set load_label [::models::title $::config($cfg_key)]
         set load_started [clock seconds]
         set ::engine_loading 1
         set ::transcribing 0
@@ -828,7 +828,7 @@ namespace eval ::engine {
         set text "Loading $load_label"
         if {$seconds > 0} { append text ", $seconds s" }
         if {$reload} {
-            append text ". Next: $::config([model_config_key $::config(speech_engine)])"
+            append text ". Next: [::models::title $::config([model_config_key $::config(speech_engine)])]"
         } elseif {$seconds >= 5} { append text ". The first start takes longer" }
         if {$listen} { append text ". Listening starts when ready" }
         return $text.

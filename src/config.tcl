@@ -127,7 +127,7 @@ proc config_refresh_models {} {
         if {$mdir eq "whisper-ov"} {
             set names [sort_by_dir_size $dir $names]
             set ::whisperov_model_labels [lmap n $names {
-                format {%s (%s)} $n [::models::megabytes [model_dir_size [file join $dir $n]]]
+                format {%s (%s)} [::models::title $n] [::models::megabytes [model_dir_size [file join $dir $n]]]
             }]
         } else {
             set names [lsort $names]

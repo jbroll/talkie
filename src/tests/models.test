@@ -65,9 +65,9 @@ test silero-ignores-root "Silero stays with the installation" -setup {
     ::models::silero
 } -result [file join $repo models vad silero_vad_16k.xml]
 
-test download-list "the four models, with their sizes and pinned addresses" -body {
+test download-list "every model, smallest first, with its size and pinned addresses" -body {
     set bad 0
-    set models [lmap engine {whisper-ov whisper-cpp vosk} { lmap model [::models::downloadable $engine] {
+    set models [lmap engine {whisper-ov whisper-cpp sherpa-onnx vosk} { lmap model [::models::downloadable $engine] {
         foreach file [dict get $model files] {
             if {![regexp {^https://huggingface\.co/[^/]+/[^/]+/resolve/[0-9a-f]{40}/[^/]+$} [dict get $file url]]
                 || ![regexp {^[0-9a-f]{64}$} [dict get $file sha256]]
@@ -76,12 +76,26 @@ test download-list "the four models, with their sizes and pinned addresses" -bod
         list [dict get $model name] [llength [dict get $model files]] [::models::megabytes [dict get $model size]]
     }}]
     list $models $bad
-} -result {{{{whisper-base.en-int8-ov 20 {85 MB}} {whisper-tiny.en-int8-ov 20 {49 MB}}} {{ggml-parakeet-tdt-0.6b-v3-q8_0.bin 1 {669 MB}} {ggml-base.en.bin 1 {148 MB}}} {}} 0}
+} -result {{{{whisper-tiny.en-int8-ov 20 {49 MB}} {whisper-base.en-int8-ov 20 {85 MB}} {distil-small.en-int8-ov 19 {180 MB}} {whisper-small.en-int8-ov 20 {257 MB}} {whisper-large-v3-turbo-int8-ov 20 {828 MB}}} {{ggml-tiny.en.bin 1 {78 MB}} {ggml-base.en.bin 1 {148 MB}} {ggml-parakeet-tdt-0.6b-v3-q4_k.bin 1 {416 MB}} {ggml-small.en.bin 1 {488 MB}} {ggml-medium.en-q5_0.bin 1 {539 MB}} {ggml-large-v3-turbo-q5_0.bin 1 {574 MB}} {ggml-parakeet-tdt-0.6b-v3-q8_0.bin 1 {669 MB}} {ggml-large-v3-q5_0.bin 1 {1081 MB}}} {{sherpa-onnx-moonshine-tiny-en-int8 7 {124 MB}} {sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8 3 {207 MB}} {sherpa-onnx-moonshine-base-en-int8 7 {287 MB}} {sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8 5 {661 MB}} {sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8 6 {672 MB}}} {}} 0}
 
 test download-paths "a folder's files are inside it, and a one-file model has its own name" -body {
     list [dict get [lindex [dict get [::models::download whisper-ov whisper-tiny.en-int8-ov] files] 0] path] \
         [dict get [lindex [dict get [::models::download whisper-cpp ggml-base.en.bin] files] 0] path] \
         [::models::download whisper-cpp other.bin]
 } -result {whisper-tiny.en-int8-ov/README.md ggml-base.en.bin {}}
+
+test titles "known models have a readable name, and others keep their own" -body {
+    lmap name {whisper-tiny.en-int8-ov ggml-parakeet-tdt-0.6b-v3-q8_0.bin
+        sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8
+        vosk-model-en-us-0.22-lgraph-2026-04-23 my-model} { ::models::title $name }
+} -result {{Whisper tiny} {Parakeet v3} {Parakeet 110M} {Vosk 0.22-lgraph-2026-04-23} my-model}
+
+test titles-cover-downloads "every model Talkie downloads has a readable name" -body {
+    lmap engine {whisper-ov whisper-cpp sherpa-onnx} { lmap model [::models::downloadable $engine] {
+        set name [dict get $model name]
+        if {[::models::title $name] ne $name} continue
+        set name
+    }}
+} -result {{} {} {}}
 
 cleanupTests

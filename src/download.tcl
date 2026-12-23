@@ -14,7 +14,7 @@ namespace eval ::download {
         variable active
         if {$active eq $name} return
         if {$active ne ""} {
-            ::audio::display_error "$name was not downloaded, because $active is still downloading"
+            ::audio::display_error "[::models::title $name] was not downloaded, because [::models::title $active] is still downloading"
             return
         }
         coroutine job run $engine [::models::download $engine $name] $done
@@ -111,7 +111,7 @@ namespace eval ::download {
         foreach file [dict get $model files] {
             if {[file exists [part_of $file]]} { incr got [file size [part_of $file]] }
         }
-        set progress "Downloading $active, [format %.0f [expr {$got / 1e6}]] of [::models::megabytes [dict get $model size]]"
+        set progress "Downloading [::models::title $active], [format %.0f [expr {$got / 1e6}]] of [::models::megabytes [dict get $model size]]"
     }
 
     proc cancel {} {

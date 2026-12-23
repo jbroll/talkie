@@ -141,7 +141,7 @@ proc show_offer {args} {
         set ::offer_button Cancel
     } elseif {$name ne ""} {
         set size [::models::megabytes [dict get [::models::download $engine $name] size]]
-        set ::offer_text "$name is not installed. Size: $size"
+        set ::offer_text "[::models::title $name] is not installed. Size: $size"
         set ::offer_button Download
     } else {
         grid remove .w.offer
@@ -174,7 +174,7 @@ proc download_finished {engine name selected} {
     if {[selected_model $engine] eq $selected} {
         set ::config([::engine::model_config_key $engine]) $name
     } else {
-        note_text "$name is downloaded. Choose it in Settings"
+        note_text "[::models::title $name] is downloaded. Choose it in Settings"
     }
 }
 
@@ -331,18 +331,26 @@ proc config_model_menu_labels {} {
     set key [::engine::model_config_key $engine]
     if {$key eq ""} return
     set names [set ::[string map {modelfile model_files} $key]]
-    set labels [expr {$engine eq "whisper-ov" ? $::whisperov_model_labels : $names}]
+    set labels [expr {$engine eq "whisper-ov" ? $::whisperov_model_labels
+        : [lmap name $names {::models::title $name}]}]
     foreach w [config_model_menubuttons .dlg] {
         if {[set ::${w}(varName)] ne "config($key)"} continue
+        $w configure -textvariable model_title
+        show_model_title
         set menu [optmenu:list $w $labels $names]
         foreach model [::models::downloadable $engine] {
             set name [dict get $model name]
             if {$name in $names} continue
-            $menu add command -label "$name ([::models::megabytes [dict get $model size]])" \
+            $menu add command -label "[::models::title $name] ([::models::megabytes [dict get $model size]])" \
                 -image download_icon -compound left \
                 -command [list download_model $engine $name]
         }
     }
+}
+
+proc show_model_title {args} {
+    set key [::engine::model_config_key $::config(speech_engine)]
+    if {$key ne ""} { set ::model_title [::models::title $::config($key)] }
 }
 
 proc config {} {
@@ -358,6 +366,7 @@ proc config {} {
     if {![info exists ::config_dialog_trace_set]} {
         trace add variable ::config(speech_engine) write config_dialog_refresh
         trace add variable ::config(vad_engine) write config_dialog_refresh
+        trace add variable ::config write show_model_title
         set ::config_dialog_trace_set 1
     }
 

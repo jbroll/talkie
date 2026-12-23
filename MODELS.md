@@ -16,12 +16,28 @@ after dropping its directory into the matching `models/<engine>/` folder.
 
 ## Downloads
 
-| Engine | Model | Size |
-|---|---|---|
-| `whisper-ov` | `whisper-base.en-int8-ov` | 85 MB |
-| `whisper-ov` | `whisper-tiny.en-int8-ov` | 49 MB |
-| `whisper-cpp` | `ggml-parakeet-tdt-0.6b-v3-q8_0.bin` | 669 MB |
-| `whisper-cpp` | `ggml-base.en.bin` | 148 MB |
+| Engine | Name in Talkie | Model | Size |
+|---|---|---|---|
+| `whisper-ov` | Whisper tiny | `whisper-tiny.en-int8-ov` | 49 MB |
+| `whisper-ov` | Whisper base | `whisper-base.en-int8-ov` | 85 MB |
+| `whisper-ov` | Distil small | `distil-small.en-int8-ov` | 180 MB |
+| `whisper-ov` | Whisper small | `whisper-small.en-int8-ov` | 257 MB |
+| `whisper-ov` | Whisper large turbo | `whisper-large-v3-turbo-int8-ov` | 828 MB |
+| `whisper-cpp` | Whisper tiny | `ggml-tiny.en.bin` | 78 MB |
+| `whisper-cpp` | Whisper base | `ggml-base.en.bin` | 148 MB |
+| `whisper-cpp` | Parakeet v3 compact | `ggml-parakeet-tdt-0.6b-v3-q4_k.bin` | 416 MB |
+| `whisper-cpp` | Whisper small | `ggml-small.en.bin` | 488 MB |
+| `whisper-cpp` | Whisper medium | `ggml-medium.en-q5_0.bin` | 539 MB |
+| `whisper-cpp` | Whisper large turbo | `ggml-large-v3-turbo-q5_0.bin` | 574 MB |
+| `whisper-cpp` | Parakeet v3 | `ggml-parakeet-tdt-0.6b-v3-q8_0.bin` | 669 MB |
+| `whisper-cpp` | Whisper large | `ggml-large-v3-q5_0.bin` | 1081 MB |
+| `sherpa-onnx` | Moonshine tiny | `sherpa-onnx-moonshine-tiny-en-int8` | 124 MB |
+| `sherpa-onnx` | Canary 180M | `sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8` | 207 MB |
+| `sherpa-onnx` | Moonshine base | `sherpa-onnx-moonshine-base-en-int8` | 287 MB |
+| `sherpa-onnx` | Parakeet v2 | `sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8` | 661 MB |
+| `sherpa-onnx` | Parakeet v3 | `sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8` | 672 MB |
+
+Settings, and every message in the window, use the name in the second column. The settings file and the `models/` folder use the third. A model without a short name appears under its own.
 
 Settings lists them after the installed models, marked with a download icon. Choosing one downloads it, shows the progress in a row under the partial-text line, and then loads it. If the model in the settings is missing and is one of these, the window offers it with a button that has the same icon. Nothing is downloaded before you click. Cancel or Quit stops a download and removes its files.
 
@@ -80,7 +96,7 @@ also works if you put it there, and is multilingual (NPU: ~2.2 s for 26 s audio;
 CPU ~8.5 s).
 
 The Model dropdown lists whisper-ov models smallest-first with each
-directory's on-disk size, e.g. `whisper-base.en-int8-ov (85 MB)`. The saved
+directory's on-disk size, e.g. `Whisper base (85 MB)`. The saved
 config value stays a plain directory name.
 
 ### NPU compile cache

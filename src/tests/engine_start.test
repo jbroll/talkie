@@ -94,8 +94,8 @@ test load-in-background "the window works during a load, and Start is remembered
         wait_loaded
         puts "RESULT $::transcribing [lindex $::saved end] [labels] <[string trim [$::partial get 1.0 end]]> [::engine::running]"
     }]
-} -match glob -result "*RESULT 1 1 Loading Loading whisper-base.en-int8-ov*.
-RESULT 0 1 Loading Loading whisper-base.en-int8-ov*. Listening starts when ready.
+} -match glob -result "*RESULT 1 1 Loading Loading Whisper base*.
+RESULT 0 1 Loading Loading Whisper base*. Listening starts when ready.
 *RESULT 1 1 Transcribing <> 1*"
 
 test stop-during-load "Stop during a load cancels listening" -constraints tk -body {
@@ -117,7 +117,7 @@ test change-during-load "a model chosen during a load replaces it, and listening
         wait_loaded
         puts "RESULT $::transcribing [labels] $::engine::load_label [::engine::running]"
     }]
-} -match glob -result "*RESULT Loading whisper-base.en-int8-ov*. Next: whisper-tiny.en-int8-ov. Listening*RESULT 1 Transcribing whisper-tiny.en-int8-ov 1*"
+} -match glob -result "*RESULT Loading Whisper base*. Next: Whisper tiny. Listening*RESULT 1 Transcribing Whisper tiny 1*"
 
 test microphone-missing "a missing microphone is an error that keeps the setting, and Start tries again" -constraints tk -body {
     run_app {vad_engine threshold} [string map [list @FAKE@ $fake_audio] {
@@ -242,6 +242,21 @@ test settings-lists-downloads "Settings lists models to download after the insta
 } -match glob -result "*RESULT {installed (0 MB)} {download_icon folder (0 MB)}
 RESULT installed 0 {Downloading folder, 0 of 0 MB} Cancel <>
 *RESULT 1 folder hidden {installed (0 MB)} {folder (0 MB)}*"
+
+test settings-shows-titles "Settings and the offer show readable names, and the setting keeps the model's own" -constraints tk -body {
+    run_download {vad_engine threshold whisperov_modelfile whisper-tiny.en-int8-ov} {
+        file mkdir [file join $::env(TALKIE_MODELS) whisper-ov whisper-base.en-int8-ov]
+        config
+        set menu [menu_of whisperov_modelfile]
+        set button [winfo parent $menu]
+        puts "RESULT [$button cget -text] [lsearch -inline [entries $menu] Whisper*]"
+        rename config_model_change {}
+        proc config_model_change args {}
+        $menu invoke {Whisper base*}
+        puts "RESULT [$button cget -text] $::config(whisperov_modelfile)"
+    }
+} -match glob -result "*RESULT Whisper tiny Whisper base (0 MB)
+RESULT Whisper base whisper-base.en-int8-ov"
 
 test settings-lists-files-to-download "the same list for an engine whose models are files" -constraints tk -body {
     run_download {vad_engine threshold} {
