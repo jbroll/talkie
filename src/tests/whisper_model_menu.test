@@ -1,5 +1,5 @@
 #!/usr/bin/env tclsh
-# whisper_model_menu.test - whisper-ov menu is size-ordered with size labels.
+# whisper_model_menu.test - the names, sizes and order of the models in Settings.
 
 package require tcltest
 namespace import ::tcltest::*
@@ -12,66 +12,22 @@ package require json
 
 source [file join $here .. config.tcl]
 
-test menu-megabytes "an installed model shows the size its download showed" -setup {
-    set ::env(TALKIE_MODELS) [makeDirectory menu-models]
-    file mkdir [file join $::env(TALKIE_MODELS) whisper-ov m]
-    writeFile [file join $::env(TALKIE_MODELS) whisper-ov m x.bin] [string repeat x 20000000]
-    set ::speech_engines {whisper-ov}
-    array unset ::config
-    array set ::config {speech_engine whisper-ov}
+test model-label "an installed model shows its name and size, as a folder or as one file" -setup {
+    set dir [makeDirectory menu-models]
+    file mkdir [file join $dir whisper-base.en-int8-ov]
+    writeFile [file join $dir whisper-base.en-int8-ov x.bin] [string repeat x 20000000]
+    writeFile [file join $dir ggml-base.en.bin] [string repeat x 3000000]
 } -body {
-    config_refresh_models
-    list $::whisperov_model_labels [::models::megabytes 84600427]
+    lmap name {whisper-base.en-int8-ov ggml-base.en.bin} { model_label $name [model_size [file join $dir $name]] }
 } -cleanup {
-    unset ::env(TALKIE_MODELS)
     removeDirectory menu-models
-    unset -nocomplain ::speech_engines ::whisperov_model_files ::whisperov_model_labels
-    array unset ::config
-} -result {{{m (20 MB)}} {85 MB}}
+} -result {{Whisper base (20 MB)} {Whisper base (3 MB)}}
 
-test sort-by-size "dirs sort smallest-first" -setup {
-    set root [file join /tmp/opencode size-sort-test]
-    file delete -force $root
-    foreach {d n} {a 3 b 1 c 2} {
-        file mkdir [file join $root $d]
-        set f [open [file join $root $d x.bin] w]
-        puts -nonewline $f [string repeat x [expr {$n * 1024}]]
-        close $f
-    }
-} -cleanup {
-    file delete -force $root
-} -body {
-    sort_by_dir_size $root {a b c}
-} -result {b c a}
-
-test whisper-menu-size-order "whisperov_model_files is size-ordered" -setup {
-    set ::script_dir [file normalize [file join $here ..]]
-    set ::speech_engines {whisper-ov}
-    array unset ::config
-    array set ::config {speech_engine whisper-ov}
-} -body {
-    config_refresh_models
-    set sizes [lmap n $::whisperov_model_files {
-        model_dir_size [file join $::script_dir .. models whisper-ov $n]
-    }]
-    list $::whisperov_model_files [expr {$sizes eq [lsort -integer $sizes]}]
-} -cleanup {
-    unset -nocomplain ::script_dir ::speech_engines ::whisperov_model_files ::whisperov_model_labels
-    array unset ::config
-} -match glob -result {* 1}
-
-test whisper-menu-labels "labels pair each model with its size" -setup {
-    set ::script_dir [file normalize [file join $here ..]]
-    set ::speech_engines {whisper-ov}
-    array unset ::config
-    array set ::config {speech_engine whisper-ov}
-} -body {
-    config_refresh_models
-    expr {[llength $::whisperov_model_labels] == [llength $::whisperov_model_files]
-        && [lsearch -glob $::whisperov_model_labels {*(*MB)*}] >= 0}
-} -cleanup {
-    unset -nocomplain ::script_dir ::speech_engines ::whisperov_model_files ::whisperov_model_labels
-    array unset ::config
-} -result 1
+test sort-by-family "families are in alphabetical order, and each one's models smallest first" -body {
+    lmap row [sort_by_family {
+        {ggml-large-v3-q5_0.bin 1081 0} {ggml-parakeet-tdt-0.6b-v3-q8_0.bin 669 1} {my-model 5 1}
+        {ggml-base.en.bin 148 1} {ggml-parakeet-tdt-0.6b-v3-q4_k.bin 416 0} {ggml-tiny.en.bin 78 0}
+    }] { ::models::title [lindex $row 0] }
+} -result {my-model {Parakeet v3 compact} {Parakeet v3} {Whisper tiny} {Whisper base} {Whisper large}}
 
 cleanupTests

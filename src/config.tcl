@@ -84,16 +84,20 @@ proc config_load {} {
     array set ::config [json::json2dict [cat $file]]
 }
 
-proc model_dir_size {dir} {
-    set total 0
-    foreach f [glob -nocomplain -directory $dir -types f *] { incr total [file size $f] }
-    foreach d [glob -nocomplain -directory $dir -types d *] { incr total [model_dir_size $d] }
-    return $total
+# In bytes, for a model that is one file or a folder
+proc model_size {path} {
+    if {[file isfile $path]} { return [file size $path] }
+    ::tcl::mathop::+ {*}[lmap p [glob -nocomplain -directory $path *] { model_size $p }]
 }
 
-proc sort_by_dir_size {dir names} {
-    set sized [lmap n $names {list [model_dir_size [file join $dir $n]] $n}]
-    lmap p [lsort -integer -index 0 $sized] {lindex $p 1}
+proc model_label {name bytes} { return "[::models::title $name] ([::models::megabytes $bytes])" }
+
+# Rows of a name, a size and more. A family is the first word of the name people see.
+proc sort_by_family {rows} {
+    set keyed [lmap row [lsort -integer -index 1 $rows] {
+        list [lindex [split [::models::title [lindex $row 0]]] 0] $row
+    }]
+    lmap pair [lsort -dictionary -index 0 $keyed] {lindex $pair 1}
 }
 
 proc config_refresh_models {} {
@@ -122,17 +126,8 @@ proc config_refresh_models {} {
         set dir [file join $root $mdir]
         # whisper.cpp models are single files; every other engine's is a directory.
         set match [expr {$mdir eq "whisper-cpp" ? {-type f *.bin} : {-type d *}}]
-        set names [lsearch -all -inline -not -glob \
-            [glob -nocomplain -directory $dir -tails {*}$match] *.part]
-        if {$mdir eq "whisper-ov"} {
-            set names [sort_by_dir_size $dir $names]
-            set ::whisperov_model_labels [lmap n $names {
-                format {%s (%s)} [::models::title $n] [::models::megabytes [model_dir_size [file join $dir $n]]]
-            }]
-        } else {
-            set names [lsort $names]
-        }
-        set ::$var $names
+        set names [glob -nocomplain -directory $dir -tails {*}$match]
+        set ::$var [lsort [lsearch -all -inline -not -glob $names *.part]]
     }
     # Back-compat shims for older tests/dialogs
     if {![info exists ::vosk_model_files]} { set ::vosk_model_files {} }

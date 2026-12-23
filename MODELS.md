@@ -39,7 +39,7 @@ after dropping its directory into the matching `models/<engine>/` folder.
 
 Settings, and every message in the window, use the name in the second column. The settings file and the `models/` folder use the third. A model without a short name appears under its own.
 
-Settings lists them after the installed models, marked with a download icon. Choosing one downloads it, shows the progress in a row under the partial-text line, and then loads it. If the model in the settings is missing and is one of these, the window offers it with a button that has the same icon. Nothing is downloaded before you click. Cancel or Quit stops a download and removes its files.
+Settings lists them together with the installed models, by family and then by size, and marks them with a download icon. Choosing one downloads it, shows the progress in a row under the partial-text line, and then loads it. If the model in the settings is missing and is one of these, the window offers it with a button that has the same icon. Nothing is downloaded before you click. Cancel or Quit stops a download and removes its files.
 
 Downloads need `curl`, or `wget` when there is no `curl`, and `sha256sum`. The files come from Hugging Face, from fixed versions listed in `src/models.tcl` with their SHA-256. A model appears under its own name only when every file matches; before that it is `<name>.part`. A failed download shows the address and the reason, and choosing the model again retries. In a checkout the models go to `models/`, or the folder `TALKIE_MODELS` names. [docs/install.md](docs/install.md#models) says where a kit keeps them.
 
@@ -94,10 +94,6 @@ utterance, decodes once at end-of-speech. Set `whisperov_device = NPU` to use
 the NPU; the default is the CPU. `OpenVINO/whisper-large-v3-turbo-int8-ov` on HF
 also works if you put it there, and is multilingual (NPU: ~2.2 s for 26 s audio;
 CPU ~8.5 s).
-
-The Model dropdown lists whisper-ov models smallest-first with each
-directory's on-disk size, e.g. `Whisper base (85 MB)`. The saved
-config value stays a plain directory name.
 
 ### NPU compile cache
 

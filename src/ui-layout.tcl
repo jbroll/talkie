@@ -323,27 +323,32 @@ proc config_model_menubuttons {w} {
     return $out
 }
 
-# Lists the engine's installed models, whisper-ov's with their sizes, then the
-# ones to download. The saved setting stays a plain name.
+# Lists the engine's models by family and size. An icon marks the ones to
+# download. The saved setting stays a plain name.
 proc config_model_menu_labels {} {
     if {![winfo exists .dlg]} return
     set engine $::config(speech_engine)
     set key [::engine::model_config_key $engine]
     if {$key eq ""} return
     set names [set ::[string map {modelfile model_files} $key]]
-    set labels [expr {$engine eq "whisper-ov" ? $::whisperov_model_labels
-        : [lmap name $names {::models::title $name}]}]
+    set dir [::models::path [::engine::get_property $engine model_dir] ""]
+    set rows [lmap name $names { list $name [model_size [file join $dir $name]] }]
+    foreach model [::models::downloadable $engine] {
+        if {[dict get $model name] ni $names} { lappend rows [list [dict get $model name] [dict get $model size]] }
+    }
     foreach w [config_model_menubuttons .dlg] {
         if {[set ::${w}(varName)] ne "config($key)"} continue
         $w configure -textvariable model_title
         show_model_title
-        set menu [optmenu:list $w $labels $names]
-        foreach model [::models::downloadable $engine] {
-            set name [dict get $model name]
-            if {$name in $names} continue
-            $menu add command -label "[::models::title $name] ([::models::megabytes [dict get $model size]])" \
-                -image download_icon -compound left \
-                -command [list download_model $engine $name]
+        set menu [optmenu:list $w {}]
+        foreach row [sort_by_family $rows] {
+            lassign $row name size
+            if {$name in $names} {
+                $menu add radiobutton -label [model_label $name $size] -value $name -variable config($key)
+            } else {
+                $menu add command -label [model_label $name $size] -image download_icon -compound left \
+                    -command [list download_model $engine $name]
+            }
         }
     }
 }

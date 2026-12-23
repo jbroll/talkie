@@ -227,21 +227,21 @@ proc run_download {config script} {
     run_app $config [string map [list @ROOT@ [list $root]] $::download_setup]$script
 }
 
-test settings-lists-downloads "Settings lists models to download after the installed ones, and choosing one loads it" -constraints tk -body {
+test settings-lists-downloads "Settings lists models to download among the installed ones, and choosing one loads it" -constraints tk -body {
     run_download {vad_engine threshold whisperov_modelfile installed} {
         config
         set menu [menu_of whisperov_modelfile]
         puts "RESULT [entries $menu]"
-        $menu invoke end
+        $menu invoke folder*
         update
         puts "RESULT $::config(whisperov_modelfile) $::engine_loading [offer] <[string trim [$::partial get 1.0 end]]>"
         ::model_server::await {$::config(whisperov_modelfile) eq "folder"}
         puts "RESULT $::engine_loading $::engine::load_label [offer] [entries [menu_of whisperov_modelfile]]"
         wait_loaded
     }
-} -match glob -result "*RESULT {installed (0 MB)} {download_icon folder (0 MB)}
+} -match glob -result "*RESULT {download_icon folder (0 MB)} {installed (0 MB)}
 RESULT installed 0 {Downloading folder, 0 of 0 MB} Cancel <>
-*RESULT 1 folder hidden {installed (0 MB)} {folder (0 MB)}*"
+*RESULT 1 folder hidden {folder (0 MB)} {installed (0 MB)}*"
 
 test settings-shows-titles "Settings and the offer show readable names, and the setting keeps the model's own" -constraints tk -body {
     run_download {vad_engine threshold whisperov_modelfile whisper-tiny.en-int8-ov} {
@@ -263,10 +263,12 @@ test settings-lists-files-to-download "the same list for an engine whose models 
         proc refresh_whispercpp_devices {} {}
         set ::config(whispercpp_modelfile) tiny.bin
         set ::config(speech_engine) whisper-cpp
+        file mkdir [file join $::env(TALKIE_MODELS) whisper-cpp]
+        writeFile [file join $::env(TALKIE_MODELS) whisper-cpp big.bin] [string repeat x 2000000]
         config
         puts "RESULT [entries [menu_of whispercpp_modelfile]]"
     }
-} -match glob -result "*RESULT {download_icon tiny.bin (0 MB)}*"
+} -match glob -result "*RESULT {big.bin (2 MB)} {download_icon tiny.bin (0 MB)}*"
 
 test missing-model-offers-download "a missing model in the list is offered, and its button downloads and loads it" -constraints tk -body {
     run_download {vad_engine threshold whisperov_modelfile folder} {
