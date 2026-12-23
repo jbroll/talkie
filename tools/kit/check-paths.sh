@@ -4,12 +4,13 @@
 set -euo pipefail
 dir=${1:?usage: check-paths.sh DIR}
 
-# readelf exits 0 even when it cannot read a library
+# readelf exits 0 even when it cannot read some libraries
+failed=
 bad=$(find "$dir" -type f \( -name '*.so*' -o -name 'tclsh*' \) -exec readelf -d {} + 2>&1 | awk '
     /^readelf: / { print }
     /^File: / { file = substr($0, 7) }
-    /\((RPATH|RUNPATH)\)/ && !/\[\$ORIGIN[^:]*\]$/ { print file ": " $NF }')
-if [ -n "$bad" ]; then
+    /\((RPATH|RUNPATH)\)/ && !/\[\$ORIGIN[^:]*\]$/ { print file ": " $NF }') || failed=1
+if [ -n "$bad$failed" ]; then
     printf 'These run paths are not relative to $ORIGIN, or could not be read:\n%s\n' "$bad"
     exit 1
 fi
