@@ -10,7 +10,7 @@ lappend auto_path [file join $here .. ov lib]
 
 package require ov
 
-set model_dir [file normalize [file join $here .. .. models whisper-ov whisper-large-v3-turbo-int8-ov]]
+set model_dir [file normalize [file join $here .. .. models whisper-ov whisper-tiny.en-int8-ov]]
 set probe [file normalize [file join $here .. .. tools test-whisper-npu-isolated.sh]]
 
 testConstraint whisperReady [file isdirectory $model_dir]

@@ -12,7 +12,7 @@ ulimit -c 0 2>/dev/null || true
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TCLSH="${TCLSH:-/home/john/bin/tclsh}"
-MODEL="${1:-$ROOT/models/whisper-ov/whisper-large-v3-turbo-int8-ov}"
+MODEL="${1:-$ROOT/models/whisper-ov/whisper-tiny.en-int8-ov}"
 export LD_LIBRARY_PATH="$HOME/pkg/linux-npu-driver/build/lib:${LD_LIBRARY_PATH:-}"
 
 if [ ! -d "$MODEL" ]; then

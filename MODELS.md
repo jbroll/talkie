@@ -75,8 +75,9 @@ Select `whisper-ov` in Settings → Speech Engine. The default model is
 `OpenVINO/whisper-base.en-int8-ov` on HF): on the NPU it decodes the 7 s head
 clip in ~0.38 s and the full 26 s clip in ~0.56 s. Batch engine: buffers the
 utterance, decodes once at end-of-speech. Set `whisperov_device = NPU` to use
-the NPU; the default is the CPU. `whisper-large-v3-turbo-int8-ov` stays
-available as a multilingual opt-in (NPU: ~2.2 s for 26 s audio; CPU ~8.5 s).
+the NPU; the default is the CPU. `OpenVINO/whisper-large-v3-turbo-int8-ov` on HF
+also works if you put it there, and is multilingual (NPU: ~2.2 s for 26 s audio;
+CPU ~8.5 s).
 
 The Model dropdown lists whisper-ov models smallest-first with each
 directory's on-disk size, e.g. `whisper-base.en-int8-ov (85 MB)`. The saved
@@ -89,8 +90,8 @@ Whisper (large-v3 compiles in ~2 min). The
 compiled graph is cached on disk so repeat loads take seconds (large-v3:
 ~17 s from cache; base.en: ~2 s). The cache lives at
 `$XDG_CACHE_HOME/talkie/ov` (default `~/.cache/talkie/ov`), configured via
-`ov_cache_dir`, and is per-device (NPU/CPU compiles cache separately). All
-nine shipped models compile to ~13 GB; the cache is safe to delete at any
+`ov_cache_dir`, and is per-device (NPU/CPU compiles cache separately). Nine
+models, up to large-v3, compiled to ~13 GB; the cache is safe to delete at any
 time (cost: one recompile per model). Warm it up front, e.g. after adding a
 model:
 
