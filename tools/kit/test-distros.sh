@@ -114,6 +114,7 @@ run_system() {
     grep -q '^@transcribe-exit 0$' "$out" || failed+=("transcription failed")
     grep '^@text ' "$out" | cmp -s - "$logs/expected" || failed+=("text differs from the checkout's")
     grep -q '^ERROR: whisper-ov model whisper-base.en-int8-ov is not installed$' "$out" || failed+=("no offer of the default model")
+    grep -q '^ERROR: Talkie cannot type: .*/dev/uinput' "$out" || failed+=("no message about /dev/uinput")
     ! grep -q '^@fail ' "$out" || failed+=("$(grep '^@fail ' "$out" | cut -c7- | paste -sd';')")
     ! grep -q TRAPPED "$out" || failed+=("loaded a broken package")
 
