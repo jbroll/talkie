@@ -77,7 +77,7 @@ strip --strip-unneeded $lib/*.so $lib/thread3.0.5/*.so $lib/native/sherpa-onnx/*
 
 echo "Building the bindings"
 mkdir -p /build/critcl/lib/critcl/critcl_c/tcl9.1
-cp $prefix/include/{tcl,tclDecls,tclPlatDecls,tk,tkDecls,tkPlatDecls}.h /build/critcl/lib/critcl/critcl_c/tcl9.1
+cp $prefix/include/{tcl,tclDecls,tclPlatDecls}.h /build/critcl/lib/critcl/critcl_c/tcl9.1
 # critcl would make every folder it links from a run path
 sed -i 's/^link_rpath .*/link_rpath/' /build/critcl/lib/critcl/Config
 critcl="tclsh9.1 /build/critcl/main.tcl"
@@ -88,9 +88,6 @@ for name in pa audio uinput ov vosk sherpa whispercpp; do
     mkdir -p $payload/src/$name/lib
     cp -r /build/talkie/src/$name/lib/$name $payload/src/$name/lib
 done
-cd /build/jbr.tcl/tkx
-run $critcl -force -pkg -libdir lib TkX.tcl
-cp -r lib/TkX $lib
 
 echo "Assembling"
 mkdir $lib/jbr $lib/tcllib

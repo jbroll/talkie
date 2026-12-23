@@ -34,11 +34,17 @@ test default-storm-seconds "vad_storm_seconds defaults to 30" -body {
     set ::config(vad_storm_seconds)
 } -result 30
 
-test default-phrases "phrases default to an empty list" -body {
+test saved-phrases-kept "saving the settings keeps the text of the removed guide pane" -setup {
+    writeFile [config_file] {{"phrases": ["say \"hi\"", "", "C:\\temp [x] $y"]}}
     array unset ::config
+} -body {
     config_load
-    list [info exists ::config(phrases)] $::config(phrases)
-} -result {1 {}}
+    set ::config(silence_seconds) 0.4
+    config_save
+    dict get [json::json2dict [readFile [config_file]]] phrases
+} -cleanup {
+    file delete [config_file]
+} -result {{say "hi"} {} {C:\temp [x] $y}}
 
 test new-user-state "the state watcher starts for a user who has no state file" -body {
     package require jbr::filewatch

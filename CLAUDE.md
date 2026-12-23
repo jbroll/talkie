@@ -24,7 +24,6 @@ Talkie is a modular speech-to-text application for Linux. See [README.md](README
 - `src/commands.tcl` - Command line and `--check`
 - `src/about.tcl` - About window and licenses
 - `tools/kit/` - Builds Talkie as one file (`build.sh`, sources in `sources.txt`) and tests it on distributions (`test-distros.sh`), see [docs/development.md](docs/development.md)
-- `src/phrases.tcl` - Guide pane: free-form text under the partial box; right-click sends the insertion cursor's line, or the selection, to the last active window with no trailing newline (TkX for the target, uinput for typing). Activation must carry the click's X time (`%t`), or xfwm4 with focus-follows-mouse raises the target without focusing it.
 
 ### Threading Model
 - **Audio Worker**: PortAudio callbacks, queues to Processing (never blocks)
@@ -82,8 +81,6 @@ make build          # Build all critcl packages
 ./talkie.sh         # Run application (sets up NPU driver paths)
 cd tests && ./run-tests.sh --no-npu   # Full suite under its own Xvfb
 ```
-
-TkX (`package require TkX`, installed at `~/lib/TkX` from `~/src/jbr.tcl/tkx`) is optional and is only called through the `phrases_x_*` procs in `src/phrases.tcl`, so tests can stub it.
 
 Land with `land <branch>`. The repo is ungated: `land-ungated` in the root marks it as having no org-hooks.
 

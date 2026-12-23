@@ -111,7 +111,7 @@ proc errors {} {
 
 foreach {name type} {
     dictated {::output::worker::submit_final $text 100 93.0}
-    guide    {::output::worker::type_text $text}
+    direct   {::output::worker::type_text $text}
 } {
     test untypable-$name "the window names the characters a US keyboard lacks, each once" -setup {
         filter_reset

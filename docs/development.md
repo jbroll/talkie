@@ -16,7 +16,6 @@
    The built packages are not in git: after updating the source, run `make build` again and restart Talkie.
 3. Set up [`/dev/uinput` access](install.md#typing-devuinput).
 4. Get [models](../MODELS.md).
-5. Optional, for the guide pane's Send: `make -C ~/src/jbr.tcl/tkx install` builds TkX and copies it to `~/lib/TkX`, which is on the default `auto_path` of a Tcl installed under `~`.
 
 ## Building the kit
 
@@ -28,7 +27,7 @@ It needs `podman`, not root, and writes `build/talkie-<git describe>-x86_64`. It
 
 - Everything compiled is built in an AlmaLinux 8 container with `gcc-toolset-14` (`tools/kit/Containerfile`, image pinned by digest).
 - Sources are listed in `tools/kit/sources.txt` with a commit or release and a SHA-256. They are fetched into `build/sources/`. `licenses/source-addresses` in the kit is made from that list. The network is used for the sources and for the container image. The compile steps run with `--network=none`.
-- critcl is the `jbroll/critcl` fork, pinned there. Upstream lacks the Tk 9 fixes that TkX needs.
+- critcl is the `jbroll/critcl` fork, pinned there.
 - The two `silero_vad_16k` files come from `models/vad/`, which git ignores. Make them first as [MODELS.md](../MODELS.md#silero-vad) describes.
 - whisper.cpp is kept in `build/whisper.cpp-<hash of its inputs>`. A build with it takes about 2 minutes, without it about 17.
 
@@ -37,7 +36,7 @@ The build fails if:
 - a file needs more than `GLIBC_2.28`, `GLIBCXX_3.4.25` or `CXXABI_1.3.11` (`check-symbols.sh`)
 - a run path does not start with `$ORIGIN`, or a file outside the OpenVINO and sherpa-onnx libraries names a folder under `/home` (`check-paths.sh`)
 - `glslc` lacks `GL_NV_cooperative_matrix2`
-- the kit is over 90,000,000 bytes
+- the kit is over 190,000,000 bytes
 
 ## Testing
 

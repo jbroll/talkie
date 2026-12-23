@@ -133,6 +133,8 @@ grid [row .w -sticky news {
     text ::partial -width 60 -height  2 - - - - - - - - &
     row .offer { @ "" -text :offer_text  ! "" -text :offer_button -command offer_click } - - - - - - - -
  }] -sticky news
+grid columnconfigure . 0 -weight 1
+grid rowconfigure . 0 -weight 1
 
 proc show_offer {args} {
     lassign $::missing_model engine name

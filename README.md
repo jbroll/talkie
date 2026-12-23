@@ -25,7 +25,6 @@ The application monitors microphone input, performs voice activity detection, tr
 - Utterance-level confidence filtering
 - Keyboard event simulation via uinput
 - Voice command macro system (punctuation, symbols, formatting)
-- Guide pane: a free-form text pane under the partial-text line; right-click sends the cursor's line or the selection to the last window you worked in
 - External control via file-based IPC
 - Persistent JSON configuration with XDG support
 - Single-instance enforcement (TCP socket on port 47823)
@@ -55,7 +54,6 @@ src/
 ├── textproc.tcl        # Macro-based text preprocessing and voice commands
 ├── ui-layout.tcl       # Tk interface
 ├── about.tcl           # About window: version, website, licenses
-├── phrases.tcl         # Guide pane: free-form text with right-click Send to the last active window
 ├── feedback.tcl        # Feedback logging
 ├── vad_silero.tcl      # Silero VAD (OpenVINO) with resampling
 ├── pa/                 # PortAudio critcl bindings
@@ -176,7 +174,6 @@ An Intel NPU is optional. The energy threshold needs no model; Silero VAD needs 
 - jbr::unix, jbr::filewatch, jbr::pipe (used by textproc)
 - jbr::layout, jbr::layoutoption, jbr::layoutdialog, jbr::layoutoptmenu (the GUI)
 - pa, audio, uinput, vosk, sherpa, ov, whispercpp (critcl)
-- TkX (critcl, from `jbr.tcl`), optional. The guide pane uses it to find and raise the target window.
 
 ### Speech Engine Models
 Place under the `models/` directory, or set `TALKIE_MODELS` to another folder laid out the same way. The Silero VAD model is always read from `models/vad/` in the installation.
@@ -213,24 +210,6 @@ The status box shows `Loading` and the partial-text line shows the model and the
 
 ### About window
 About, beside Config, shows the version, the website as a link and the license. Below them it lists the included components; choose one to read its license. A checkout lists Talkie's own license only. Clicking the link runs `xdg-open`; if that fails, the window says why, and the address can be selected and copied.
-
-### Guide pane
-A free-form text pane sits below the partial-text line. Every edit saves to `~/.talkie.conf`, one list element per line. Ctrl-Z undoes edits.
-
-Left-click a line to put the cursor on it, then right-click anywhere in the pane to send that line. When text is selected, right-click sends the selection instead. Trailing newlines are never sent, so the text waits in the target for you to press Return. Send happens when the right button is released. Send always copies the text to the clipboard. When a target window is known, Send also raises that window and types the text.
-
-The target is the last window you worked in that is not Talkie. Talkie's own windows, including Settings and message boxes, are never the target. The `Target:` label above the pane shows it:
-
-- `Target: <title>`: the window Send will use.
-- `Target: none`: no target yet. Send only copies.
-- `Target: none (TkX not loaded)`: TkX is missing. Send only copies.
-- `Target: <title> (not raised)`: the window manager did not activate the target within 500 ms. Nothing was typed.
-
-Only US-layout ASCII, Tab and newline are typed, so the clipboard holds the exact copy. Tab is sent as a Tab keypress: a shell prompt runs completion, a form moves focus, and only an editor inserts a tab.
-
-With focus-follows-mouse, the pointer is still over Talkie after Send. Keep it still until the text has been typed: moving it inside Talkie takes focus back, and the rest of the text lands in the guide pane.
-
-Send needs TkX. See [docs/development.md](docs/development.md#running-from-a-checkout).
 
 ### Command-Line Interface
 ```bash
@@ -358,9 +337,6 @@ List devices and update the config: `pactl list sources short` (PulseAudio).
 
 ### Speech Engine Model Not Found
 Verify the model directory in the config matches an actual directory under `models/`. A failed engine no longer crashes startup — the GUI comes up with a warning so you can pick a working engine in Settings.
-
-### Guide pane Send raises the target but types nothing
-The label shows `(not raised)`. The installed TkX is older than this Talkie and its activation request is one xfwm4 raises without focusing when focus follows the mouse. Rebuild it with `make -C ~/src/jbr.tcl/tkx install` and restart Talkie.
 
 ### Which engines can use the NPU?
 `sherpa-onnx` and `vosk` run on the CPU: the prebuilt sherpa-onnx library exposes CPU/CUDA/CoreML, not an Intel-NPU ASR path. `whisper-ov` can run on the NPU (`whisperov_device = NPU`). `whisper-cpp` runs on the CPU or a GPU. Silero VAD runs on the CPU or the NPU (`vad_device`). If the selected engine, model or device cannot start, Talkie shows the error in the window and stays Idle; it does not switch to another one. Press Start to try again.

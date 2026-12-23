@@ -67,7 +67,6 @@ proc config_defaults {} {
         vad_threshold              0.5
         vad_end_threshold          0.35
         vad_storm_seconds          30
-        phrases                    {}
     } {*}[expr {[info exists ::kit_id] ? {vad_engine silero} : {}}] \
         ov_cache_dir [file join $cache_root talkie ov]]
 }

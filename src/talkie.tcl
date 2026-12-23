@@ -103,13 +103,10 @@ proc quit {} {
 # Load config first to know which engine to use
 source [file join $script_dir config.tcl]
 source [file join $script_dir ui-layout.tcl]
-source [file join $script_dir phrases.tcl]
 source [file join $script_dir about.tcl]
 
 # Early load to get speech_engine setting
 config_load
-
-phrases_init
 
 # Load the configured speech engine dynamically
 if {![info exists ::config(speech_engine)]} {
