@@ -720,9 +720,9 @@ test vad-log-on-transition "a speech-state change logs exactly one VAD line" -se
     regexp -all {VAD[: ]} $log
 } -result 1
 
-# --- merged THR/VAD meter --------------------------------------------------
+# --- the detector reading that Settings shows ------------------------------
 
-test update-ui-threshold-meter "threshold engine shows the Thr label" -setup {
+test update-ui-threshold-meter "the threshold detector shows the level" -setup {
     array unset ::config
     array set ::config {vad_engine threshold}
     unset -nocomplain ::vad_meter
@@ -732,9 +732,9 @@ test update-ui-threshold-meter "threshold engine shows the Thr label" -setup {
 } -cleanup {
     unset -nocomplain ::vad_meter
     array unset ::config
-} -result {Thr: 25.00}
+} -result 12.0
 
-test update-ui-silero-meter "silero engine shows the VAD probability" -setup {
+test update-ui-silero-meter "Silero shows its probability" -setup {
     array unset ::config
     array set ::config {vad_engine silero}
     unset -nocomplain ::vad_meter
@@ -744,9 +744,9 @@ test update-ui-silero-meter "silero engine shows the VAD probability" -setup {
 } -cleanup {
     unset -nocomplain ::vad_meter
     array unset ::config
-} -result {VAD:  0.832}
+} -result 0.83
 
-test update-ui-silero-not-ready "silero without a reading shows dashes" -setup {
+test update-ui-silero-not-ready "Silero without a reading shows a dash" -setup {
     array unset ::config
     array set ::config {vad_engine silero}
     unset -nocomplain ::vad_meter
@@ -756,7 +756,7 @@ test update-ui-silero-not-ready "silero without a reading shows dashes" -setup {
 } -cleanup {
     unset -nocomplain ::vad_meter
     array unset ::config
-} -result {VAD:    ---}
+} -result -
 
 # --- engines load on demand ------------------------------------------------
 

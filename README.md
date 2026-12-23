@@ -53,6 +53,9 @@ src/
 ├── output.tcl          # Post-processing (filters, textproc) + uinput typing
 ├── textproc.tcl        # Macro-based text preprocessing and voice commands
 ├── ui-layout.tcl       # Tk interface
+├── style.tcl           # Fonts and colors, light or dark
+├── appearance.tcl      # Whether the desktop is light or dark
+├── theme/              # Sun Valley Ttk theme, unchanged (MIT)
 ├── about.tcl           # About window: version, website, licenses
 ├── feedback.tcl        # Feedback logging
 ├── vad_silero.tcl      # Silero VAD (OpenVINO) with resampling
@@ -148,7 +151,7 @@ Whisper writes text for noise. The binding drops labels such as `[BLANK_AUDIO]` 
 
 ### Engine and model selection
 
-Selection is engine-first: Settings → Speech Engine picks the engine, and the Model dropdown lists only that engine's directories (`models/vosk`, `models/sherpa-onnx`, `models/whisper-ov`) or, for `whisper-cpp`, the `.bin` files in `models/whisper-cpp`. The model must match the engine's expected layout — a sherpa model under `models/whisper-ov/` will not load, and vice versa. A missing or unloadable model is shown as an error in the window, and another engine can be picked in Settings. A missing model that Talkie can [download](MODELS.md#downloads) is offered with a download icon to click instead.
+Selection is engine-first: Settings → Speech → Engine picks the engine, and the Model dropdown lists only that engine's directories (`models/vosk`, `models/sherpa-onnx`, `models/whisper-ov`) or, for `whisper-cpp`, the `.bin` files in `models/whisper-cpp`. The model must match the engine's expected layout — a sherpa model under `models/whisper-ov/` will not load, and vice versa. A missing or unloadable model is shown as an error in the window, and another engine can be picked in Settings. A missing model that Talkie can [download](MODELS.md#downloads) is offered with a download icon to click instead.
 
 Within `sherpa-onnx`, behavior is model-driven: the engine inspects the directory and dispatches per the table above (streaming models self-endpoint with live partials; offline models finalize on VAD-silence or partial-stability). `whisper-ov` accepts OpenVINO IR Whisper directories (detected by `openvino_encoder_model.xml`); other GenAI model types are not supported by its binding.
 
@@ -172,7 +175,7 @@ An Intel NPU is optional. The energy threshold needs no model; Silero VAD needs 
 ### Tcl Packages
 - Tk, Thread, json
 - jbr::unix, jbr::filewatch, jbr::pipe (used by textproc)
-- jbr::layout, jbr::layoutoption, jbr::layoutdialog, jbr::layoutoptmenu (the GUI)
+- jbr::layout, jbr::layoutoption (the GUI)
 - pa, audio, uinput, vosk, sherpa, ov, whispercpp (critcl)
 
 ### Speech Engine Models
@@ -202,14 +205,28 @@ cd src
 ```
 The GUI window appears. Only one instance runs at a time; additional launches raise the existing window. The startup script configures library paths and pins to P-cores on Intel hybrid CPUs.
 
-### Loading a model
-The status box shows `Loading` and the partial-text line shows the model and the seconds so far. The first start of a model on a GPU or NPU takes longer, because the driver compiles it: seconds on a GPU, minutes for a large Whisper on the NPU. Pressing Start during a load makes Talkie listen as soon as the model is ready.
+### Main window
+Start and Stop are one button. The word beside the dot is `Idle`, `Listening` or `Loading`. The bar shows the microphone's level while Talkie listens, and `Speech` appears beside it while speech is detected. Closing the window quits Talkie.
 
-### Main window meters
-`Audio` is the live input level; the next readout follows the configured silence detector — `Thr: 25.00` for the energy threshold, `VAD: 0.832` for Silero (dashes until its first inference). It turns green while speech is detected. `Buf` is audio-worker health (`OK` normally). A red `STORM` lamp means one segment has stayed active longer than `vad_storm_seconds` (the VAD is stuck on); it clears when the segment ends. Each result line shows confidence and utterance duration — `(95) [2.3s]: hello there` — and the log mirrors it as `FINAL: (95) (2.3s) hello there`.
+Each result has the time in front of it, and errors are red. The words being recognized are at the end, in grey italics. The window keeps the last 1000 lines. The log also has each result's confidence and duration: `FINAL: (95) (2.3s) hello there`.
+
+The bottom line shows the model, what it runs on, and the microphone. A red line above it says when one stretch of speech has lasted longer than `vad_storm_seconds`, which means that the detector does not see it end.
+
+### Loading a model
+While a model loads, the last line of the text shows its name and the seconds so far. The first start of a model on a GPU or NPU takes longer, because the driver compiles it: seconds on a GPU, minutes for a large Whisper on the NPU. Pressing Start during a load makes Talkie listen as soon as the model is ready.
+
+### Settings
+Settings has three pages. Every change is used and saved at once.
+
+- **Speech**: engine, model, device, threads, confidence, typing delay.
+- **Microphone**: the microphone and its level.
+- **Detecting speech**: the detector and its thresholds, with its current reading to compare them with, and how long a pause ends an utterance. Calibrate measures the room and sets the threshold.
+
+### Light and dark
+Talkie uses light or dark colors as the desktop does. It asks the settings portal (`org.freedesktop.portal.Settings`) with `gdbus` or `dbus-send`, then XFCE's theme name with `xfconf-query`, or on other desktops the GNOME setting with `gsettings`. Without an answer it is light. It asks at the start and when one of its windows gets the focus.
 
 ### About window
-About, beside Config, shows the version, the website as a link and the license. Below them it lists the included components; choose one to read its license. A checkout lists Talkie's own license only. Clicking the link runs `xdg-open`; if that fails, the window says why, and the address can be selected and copied.
+About shows the version, the website as a link and the license. Below them it lists the included components; choose one to read its license. A checkout lists only Talkie and its theme. Clicking the link runs `xdg-open`; if that fails, the window says why, and the address can be selected and copied.
 
 ### Command-Line Interface
 ```bash
@@ -286,7 +303,7 @@ Configuration file: `$XDG_CONFIG_HOME/talkie.conf` or `~/.talkie.conf` (JSON, au
 - **whispercpp_modelfile** / **whispercpp_device** / **whispercpp_num_threads**: model file under `models/whisper-cpp/`, `CPU` (default) or the name of a GPU as listed in Settings; `GPU` means the first one. A GPU needs its Vulkan driver installed, and CPU threads (default 4). The first start of a model on a GPU can take 5 to 20 seconds while the driver prepares it; later starts take about 1 to 2.
 - **ov_cache_dir**: OpenVINO compiled-model cache (default `~/.cache/talkie/ov`); makes repeat NPU loads seconds instead of minutes. Warm with `tools/precompile-whisper.tcl`.
 - **vad_engine**: `"threshold"` (energy) or `"silero"`. **vad_device**: `CPU`/`NPU` (Silero only). **vad_threshold** / **vad_end_threshold**: Silero Schmitt-trigger thresholds.
-- **vad_storm_seconds**: a segment active longer than this (default 30s) lights the red STORM lamp in the meter row and logs `VAD-STORM` once; clearing on segment end. VAD decisions are otherwise logged on state change only (see `~/.talkie.log`).
+- **vad_storm_seconds**: a segment active longer than this (default 30s) shows a red line in the window and logs `VAD-STORM` once; the line goes when the segment ends. VAD decisions are otherwise logged on state change only (see `~/.talkie.log`).
 - **audio_threshold**: energy-VAD threshold. **silence_seconds**: silence before finalizing. **partial_stable_seconds**: finalize a segment when a non-empty partial stays unchanged this long (external-endpoint engines; `<= 0` disables).
 - **confidence_threshold**: utterance-level confidence filter (Vosk provides it; models without confidence pass through).
 - **lookback_seconds**, **spike_suppression_seconds**, **min_duration**, **typing_delay_ms**: as named.

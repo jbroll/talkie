@@ -13,6 +13,9 @@ package require json
 set ::env(XDG_CONFIG_HOME) [file join /tmp/opencode whisperov-device-test]
 file mkdir $::env(XDG_CONFIG_HOME)
 
+lappend auto_path [file join $here mocks thread]
+package require Thread
+source [file join $here .. engine.tcl]
 source [file join $here .. config.tcl]
 
 test whisperov-device-default "whisperov_device defaults to CPU" -body {

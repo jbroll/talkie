@@ -1,0 +1,175 @@
+#!/usr/bin/env tclsh
+# window.test - the main window's text, the Settings controls, and the light and dark colors.
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+lappend auto_path [file join $::env(HOME) .local lib tcllib2.0] [file join $here mocks thread]
+::tcl::tm::path add [file join $::env(HOME) lib tcl8 site-tcl]
+package require jbr::unix
+package require json
+package require Thread
+set ::env(XDG_CONFIG_HOME) [makeDirectory window-config]
+set ::env(TALKIE_MODELS) [makeDirectory window-models]
+set ::script_dir [file dirname $here]
+set ::input_devices {}
+source [file join $here .. engine.tcl]
+source [file join $here .. config.tcl]
+
+testConstraint tk [expr {![catch {package require Tk}]}]
+if {[testConstraint tk]} {
+    source [file join $here .. ui-layout.tcl]
+    proc config_reload {} {}
+    array set ::config {speech_engine sherpa-onnx vad_engine threshold}
+}
+proc lines {} { regsub -all -line {^\d\d:\d\d:\d\d   } [$::final get 1.0 end-1c] "" }
+proc clear {} {
+    partial_text ""
+    $::final configure -state normal
+    $::final delete 1.0 now
+    $::final configure -state disabled
+}
+
+test words-stay-below "a result or an error goes above the words being recognized" -constraints tk -body {
+    partial_text "one two"
+    partial_text "one two three"
+    add_line "Earlier sentence."
+    error_text "no microphone"
+    set before [lines]
+    partial_text ""
+    list $before [lines] [$::final tag nextrange error 1.0]
+} -cleanup clear -result {{Earlier sentence.
+ERROR: no microphone
+one two three} {Earlier sentence.
+ERROR: no microphone
+} {2.11 3.0}}
+
+test old-lines-go "the window keeps the last thousand lines" -constraints tk -body {
+    for {set i 1} {$i <= 1005} {incr i} { add_line "line $i" }
+    partial_text now
+    set all [split [lines] \n]
+    list [llength $all] [lindex $all 0] [lrange $all end-1 end]
+} -cleanup clear -result {1001 {line 6} {{line 1005} now}}
+
+test read-only "the text cannot be edited" -constraints tk -body {
+    add_line x
+    partial_text y
+    $::final cget -state
+} -cleanup clear -result disabled
+
+test level-needs-listening "the level bar is empty while Talkie does not listen" -constraints tk -body {
+    set ::transcribing 1
+    set ::audiolevel 40
+    set listening $::level
+    set ::transcribing 0
+    list $listening $::level
+} -result {40 0}
+
+test storm-shown "the warning about speech without an end shows only while it lasts" -constraints tk -body {
+    set shown {}
+    foreach storm {0 1 0} { set ::vad_storm $storm; lappend shown [winfo manager .w.storm] }
+    set shown
+} -result {{} grid {}}
+
+test model-line "the bottom line names the model and what it runs on" -constraints tk -body {
+    set saved [array get ::config]
+    set lines {}
+    foreach {engine key model device} {
+        sherpa-onnx sherpa    sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8 ""
+        whisper-ov  whisperov whisper-base.en-int8-ov NPU
+    } {
+        if {$device ne ""} { set ::config(${key}_device) $device }
+        set ::config(${key}_modelfile) $model
+        set ::config(speech_engine) $engine
+        lappend lines $::model_line
+    }
+    set lines
+} -cleanup {
+    array set ::config $saved
+} -result {{Parakeet 110M on CPU} {Whisper base on NPU}}
+
+test slider-steps "a slider rounds to its step, follows the setting and moves one step per key" -constraints tk -setup {
+    config
+    update
+} -body {
+    set slider .dlg.x.tabs.detecting.silence_seconds
+    $slider set 0.4321
+    set result $::config(silence_seconds)
+    set ::config(silence_seconds) 1.2
+    lappend result [$slider get]
+    event generate $slider <<NextChar>>
+    lappend result $::config(silence_seconds)
+    set ::config(audio_threshold) 17.34
+    lappend result [.dlg.x.tabs.detecting.audio_threshold get] $::config(audio_threshold)
+} -cleanup {
+    destroy .dlg
+} -result {0.4 1.2 1.3 17.34 17.34}
+
+test no-stale-slider "a setting can change after its window closed" -constraints tk -body {
+    config
+    destroy .dlg
+    set ::config(silence_seconds) 0.5
+    llength [trace info variable ::config(silence_seconds)]
+} -result 0
+
+test choice-menu "a menu lists the choices as they are when it opens" -constraints tk -body {
+    config
+    set ::input_devices {First Second}
+    set menu .dlg.x.tabs.microphone.input_device.menu
+    {*}[$menu cget -postcommand]
+    $menu invoke Second
+    list [$menu index end] $::config(input_device)
+} -cleanup {
+    destroy .dlg
+} -result {1 Second}
+
+test tab-kept "changing the detector rebuilds Settings on the same tab" -constraints tk -body {
+    config
+    .dlg.x.tabs select 2
+    set before [winfo exists .dlg.x.tabs.detecting.vad_threshold]
+    set ::config(vad_engine) silero
+    after 400 {set ::waited 1}
+    vwait ::waited
+    list $before [winfo exists .dlg.x.tabs.detecting.vad_threshold] [.dlg.x.tabs index current]
+} -cleanup {
+    destroy .dlg
+    set ::config(vad_engine) threshold
+    after 300 {set ::waited 1}
+    vwait ::waited
+} -result {0 1 2}
+
+test colors-follow "open windows change between light and dark" -constraints tk -body {
+    config
+    set seen {}
+    foreach mode {light dark light} {
+        ::style::use $mode
+        update
+        lappend seen [expr {[$::final cget -background] eq [::style::color panel]}] \
+            [expr {[.w cget -background] eq [::style::color bg]}] [expr {[.dlg.x cget -background] eq [::style::color bg]}] \
+            [$::final tag cget error -foreground] [.w.top.dot cget -foreground]
+    }
+    set seen
+} -cleanup {
+    destroy .dlg
+} -result {1 1 1 #c42b1c {} 1 1 1 #ff99a4 {} 1 1 1 #c42b1c {}}
+
+test setting-not-asked-too-often "the desktop is asked at most every two seconds, and never again if it was slow" -constraints tk -setup {
+    rename ::appearance::mode ::appearance::real_mode
+    proc ::appearance::mode {} { incr ::asked; after $::delay; return light }
+    set ::asked 0
+} -body {
+    set ::delay 0
+    set ::style::checked 0
+    ::style::check
+    ::style::check
+    set result $::asked
+    set ::delay 600
+    set ::style::checked 0
+    ::style::check
+    lappend result $::style::checked
+} -cleanup {
+    rename ::appearance::mode ""
+    rename ::appearance::real_mode ::appearance::mode
+} -result {1 Inf}
+
+cleanupTests

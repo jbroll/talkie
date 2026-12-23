@@ -17,9 +17,9 @@ writeFile [file join $kit licenses talkie] "MIT License\n"
 writeFile [file join $kit licenses openvino LICENSE] "Apache License\n"
 writeFile [file join $kit licenses openvino licensing notices.txt] binary "Copyright \xa9 J\xf6rg\n"
 
-test components-checkout "a checkout lists Talkie's license only" -body {
+test components-checkout "a checkout lists the theme and Talkie" -body {
     ::about::components
-} -result [list [list talkie [file join [file dirname $src] LICENSE]]]
+} -result [list [list sun-valley-theme [file join $src theme LICENSE]] [list talkie [file join [file dirname $src] LICENSE]]]
 
 test components-kit "a kit lists every file under licenses, folders flattened" -setup {
     set root $::about::root
@@ -63,7 +63,7 @@ proc run_app {path script} {
         }
         proc click {widget} { update; event generate $widget <ButtonRelease-1> -x 5 -y 5 }
         proc texts {} { lmap child [winfo children .about.x] {
-            if {[winfo class $child] ne "Label" || [$child cget -text] eq "" && [$child cget -textvariable] eq ""} continue
+            if {[winfo class $child] ne "TLabel" || [$child cget -text] eq "" && [$child cget -textvariable] eq ""} continue
             set var [$child cget -textvariable]
             expr {$var eq "" ? [$child cget -text] : [set $var]}
         } }
@@ -91,20 +91,6 @@ test unreadable-license "a license that cannot be read is an error, and no other
 *RESULT <> <Cannot read the license: *none*no such file or directory>
 RESULT <MIT License> <>*"
 set record "echo \"\$@\" > '$opened'"
-
-test about-button "About is beside Config, and the text boxes still span the window" -constraints tk -body {
-    run_app [programs stub $record] {
-        foreach child [winfo children .w] {
-            if {[winfo class $child] eq "Button"} { set column([$child cget -text]) [dict get [grid info $child] -column] }
-        }
-        puts "RESULT [expr {$column(About) - $column(Config)}] [expr {$column(Quit) - $column(About)}]"
-        grid .w.offer
-        set columns [lindex [grid size .w] 0]
-        puts "RESULT [expr {[dict get [grid info $::final] -columnspan] == $columns}] [expr {
-            [dict get [grid info $::partial] -columnspan] == $columns}] [expr {
-            [dict get [grid info .w.offer] -columnspan] == $columns}]"
-    }
-} -match glob -result "*RESULT 1 1\nRESULT 1 1 1"
 
 test window-text "the version, the address and the copyright line" -constraints tk -body {
     run_app [programs stub $record] {
@@ -202,10 +188,7 @@ test xdg-open-fails "a failing xdg-open is an error in the window" -constraints 
 
 test second-click-raises "About again shows the window that is already open" -constraints tk -body {
     run_app [programs stub $record] {
-        set button [lindex [lmap b [winfo children .w] {
-            if {[winfo class $b] ne "Button" || [$b cget -text] ne "About"} continue
-            set b
-        }] 0]
+        set button .w.top.about
         $button invoke
         update
         set first [winfo id .about]

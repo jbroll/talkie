@@ -45,6 +45,7 @@ proc start {script {without {}} {settings {}}} {
     file delete -force $root $::home/config $::home/cache $::home/data $::home/.config
     file mkdir $root/src $root/tools $root/lib $::home/config
     foreach f [glob -directory $::src *.tcl] { file copy $f $root/src }
+    file copy $::src/theme $root/src
     file copy $::src/../talkie.map $root
     file copy $::src/../tools/calibrate-vad.tcl $root/tools
     foreach lib [glob -directory $::src -tails */lib] {

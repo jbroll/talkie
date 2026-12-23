@@ -13,6 +13,9 @@ set ::env(XDG_CONFIG_HOME) [file join /tmp/opencode calibrate-ui-test]
 file mkdir $::env(XDG_CONFIG_HOME)
 file delete -force [file join $::env(XDG_CONFIG_HOME) talkie.conf]
 
+lappend auto_path [file join $here mocks thread]
+package require Thread
+source [file join $here .. engine.tcl]
 source [file join $here .. config.tcl]
 source [file join $here .. .. tools calibrate-vad.tcl]
 

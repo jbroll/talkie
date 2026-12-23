@@ -45,7 +45,7 @@ test whispercpp-ui "the dialog shows Threads, Model and Device" -constraints {tk
     set ::script_dir [file normalize [file join $here ..]]
     set ::config(speech_engine) whisper-cpp
     set spec [build_config_spec]
-    list [lmap key {num_threads modelfile device} {expr {[string first whispercpp_$key $spec] >= 0}}] [expr {$::whispercpp_devices eq [whispercpp::devices]}]
+    list [lmap part {whispercpp_num_threads model_title whispercpp_device} {expr {[string first $part $spec] >= 0}}] [expr {$::whispercpp_devices eq [whispercpp::devices]}]
 } -result {{1 1 1} 1}
 
 test whispercpp-traces "changing the model or device restarts the engine" -body {

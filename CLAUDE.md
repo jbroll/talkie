@@ -22,6 +22,7 @@ Talkie is a modular speech-to-text application for Linux. See [README.md](README
 - `src/worker.tcl` - Reusable worker thread abstraction
 - `src/models.tcl` - Where models are on disk, and the downloadable ones; `src/download.tcl` fetches them
 - `src/commands.tcl` - Command line and `--check`
+- `src/style.tcl`, `src/appearance.tcl`, `src/theme/` - Ttk theme, light or dark as the desktop is
 - `src/about.tcl` - About window and licenses
 - `tools/kit/` - Builds Talkie as one file (`build.sh`, sources in `sources.txt`) and tests it on distributions (`test-distros.sh`), see [docs/development.md](docs/development.md)
 

@@ -43,7 +43,7 @@ To start and stop dictation from a key binding, bind a key to `talkie-<version>-
 
 ## Models
 
-Talkie can also download 18 models: five for `whisper-ov`, eight for `whisper-cpp` and five for `sherpa-onnx`. Config lists those of the engine chosen under Speech Engine, and marks the ones that are not installed with a download icon. [MODELS.md](../MODELS.md#downloads) lists them.
+Talkie can also download 18 models: five for `whisper-ov`, eight for `whisper-cpp` and five for `sherpa-onnx`. Settings lists those of the engine chosen under Engine, and marks the ones that are not installed with a download icon. [MODELS.md](../MODELS.md#downloads) lists them.
 
 Downloaded models go to `~/.local/share/talkie/models/` (`$XDG_DATA_HOME/talkie/models/`). Put other models in the same folder, in a subfolder named for the engine: `vosk/`, `sherpa-onnx/`, `whisper-ov/` or `whisper-cpp/`. `TALKIE_MODELS` names a different folder.
 
@@ -78,7 +78,7 @@ Talkie records through ALSA. Its `default` device goes through PipeWire or Pulse
 
 Ubuntu 20.04 and 22.04 and AlmaLinux 8 have no `pipewire-alsa` package.
 
-Choose the microphone in Config, under Input Device. Press Start and speak. The `Audio` level in the window rises, and the text appears under it.
+Choose the microphone in Settings, on the Microphone page. Press Start and speak. The level bar beside the button moves, and the text appears under it.
 
 ## Graphics cards
 
@@ -92,15 +92,15 @@ Only `whisper-cpp` uses a graphics card. It needs the Vulkan loader and the card
 | openSUSE | `libvulkan1` | `libvulkan_radeon` | `libvulkan_intel` |
 | Void | `vulkan-loader` | `mesa-vulkan-radeon` | `mesa-vulkan-intel` |
 
-Then, in Config:
+Then, in Settings:
 
-1. Set Speech Engine to `whisper-cpp`.
+1. Set Engine to `whisper-cpp`.
 2. Choose a model. An icon marks the ones that need a download.
 3. Choose the card under Device. A card without a driver is not listed.
 
 ## Intel NPU
 
-`whisper-ov` and Silero can run on an Intel NPU. Install Intel's NPU driver, including its compiler, and the Level Zero loader (`libze_loader.so.1`). The kit does not contain either. If they are outside the system's library folders, name their folder in `LD_LIBRARY_PATH` when you start Talkie. Your user must be able to open `/dev/accel/accel0`. Then choose NPU in Config, under Device, and under VAD Device for Silero.
+`whisper-ov` and Silero can run on an Intel NPU. Install Intel's NPU driver, including its compiler, and the Level Zero loader (`libze_loader.so.1`). The kit does not contain either. If they are outside the system's library folders, name their folder in `LD_LIBRARY_PATH` when you start Talkie. Your user must be able to open `/dev/accel/accel0`. Then choose NPU in Settings, as the Device on the Speech page, and on the Detecting speech page for Silero.
 
 ## Problems
 

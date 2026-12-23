@@ -18,7 +18,7 @@ proc run_app {config script} {
         foreach f {worker config ui-layout engine audio} { source [file join $script_dir $f.tcl] }
         # Only the window procs from talkie.tcl, which starts the app when sourced
         set src [cat [file join $script_dir talkie.tcl]]
-        foreach p {note_text error_text partial_text get_model_path} { eval [lindex [regexp -inline "proc $p .*?\n\}\n" $src] 0] }
+        foreach p {get_model_path} { eval [lindex [regexp -inline "proc $p .*?\n\}\n" $src] 0] }
         namespace eval ::output { proc reset_textproc {} {} ; proc tid {} { thread::id } }
         set ::saved {}
         proc state_save {v} { lappend ::saved $v }
@@ -32,9 +32,8 @@ proc run_app {config script} {
         namespace eval ::pa { proc list_devices {} { set ::mics } ; proc rescan {} { set ::mics $::connected } }
         set connected $mics
         ::audio::refresh_devices
-        proc labels {} { lmap w [winfo children .w] {
-            if {[winfo class $w] ne "Label" || [$w cget -text] ni {Idle Transcribing Loading}} continue
-            $w cget -text } }
+        proc labels {} { .w.top.state cget -text }
+        proc partial {} { string trim [$::final get now end] }
         config_trace
         proc wait_loaded {} { while {$::engine_loading} { vwait ::engine_loading } ; update }
         @SCRIPT@
@@ -87,16 +86,16 @@ test load-in-background "the window works during a load, and Start is remembered
         ::engine::initialize
         set returned [expr {[clock milliseconds] - $began}]
         update
-        puts "RESULT [expr {$returned < 300}] $::engine_loading [labels] [string trim [$::partial get 1.0 end]]"
+        puts "RESULT [expr {$returned < 300}] $::engine_loading [labels] [partial]"
         ::audio::start_transcription
         update
-        puts "RESULT $::transcribing [lindex $::saved end] [labels] [string trim [$::partial get 1.0 end]]"
+        puts "RESULT $::transcribing [lindex $::saved end] [labels] [partial]"
         wait_loaded
-        puts "RESULT $::transcribing [lindex $::saved end] [labels] <[string trim [$::partial get 1.0 end]]> [::engine::running]"
+        puts "RESULT $::transcribing [lindex $::saved end] [labels] <[partial]> [::engine::running]"
     }]
 } -match glob -result "*RESULT 1 1 Loading Loading Whisper base*.
 RESULT 0 1 Loading Loading Whisper base*. Listening starts when ready.
-*RESULT 1 1 Transcribing <> 1*"
+*RESULT 1 1 Listening <> 1*"
 
 test stop-during-load "Stop during a load cancels listening" -constraints tk -body {
     run_app {vad_engine threshold} [string map [list @FAKE@ $fake_audio] {
@@ -113,11 +112,11 @@ test change-during-load "a model chosen during a load replaces it, and listening
         @FAKE@
         ::engine::initialize 1
         set ::config(whisperov_modelfile) whisper-tiny.en-int8-ov
-        puts "RESULT [string trim [$::partial get 1.0 end]]"
+        puts "RESULT [partial]"
         wait_loaded
         puts "RESULT $::transcribing [labels] $::engine::load_label [::engine::running]"
     }]
-} -match glob -result "*RESULT Loading Whisper base*. Next: Whisper tiny. Listening*RESULT 1 Transcribing Whisper tiny 1*"
+} -match glob -result "*RESULT Loading Whisper base*. Next: Whisper tiny. Listening*RESULT 1 Listening Whisper tiny 1*"
 
 test microphone-missing "a missing microphone is an error that keeps the setting, and Start tries again" -constraints tk -body {
     run_app {vad_engine threshold} [string map [list @FAKE@ $fake_audio] {
@@ -133,7 +132,7 @@ test microphone-missing "a missing microphone is an error that keeps the setting
         wait_loaded
         puts "RESULT [labels] $::transcribing <$::config(input_device)> [lindex $::saved end]"
     }]
-} -match glob -result "*RESULT Idle 0 <USB Mic (hw:1,0)> 1\n*OPEN USB Mic (hw:3,0) 48000*RESULT Transcribing 1 <USB Mic (hw:1,0)> 1"
+} -match glob -result "*RESULT Idle 0 <USB Mic (hw:1,0)> 1\n*OPEN USB Mic (hw:3,0) 48000*RESULT Listening 1 <USB Mic (hw:1,0)> 1"
 
 test microphone-lost "a microphone that fails while listening is shown and stops listening" -constraints tk -body {
     run_app {vad_engine threshold} [string map [list @FAKE@ $fake_audio] {
@@ -160,7 +159,7 @@ test microphone-rate "the recognizer restarts only for a microphone with another
         wait_loaded
         puts "RESULT [labels]"
     }]
-} -match glob -result "*OPEN Same 16000*RESULT 0 1\n*RESULT 1\n*OPEN Other 48000*RESULT Transcribing"
+} -match glob -result "*OPEN Same 16000*RESULT 0 1\n*RESULT 1\n*OPEN Other 48000*RESULT Listening"
 
 test display-errors "only Tk's own words for a missing display are reported as one" -body {
     regexp {try \{\n    package require Tk\n.*?\n\}\n} [readFile [file join [file dirname $here] talkie.tcl]] block
@@ -210,13 +209,14 @@ set download_setup {
     set ::env(TALKIE_MODELS) @ROOT@
     proc config_reload {} {}
     proc menu_of {key} {
-        foreach w [config_model_menubuttons .dlg] { if {[set ::${w}(varName)] eq "config($key)"} { return $w.menu } }
+        set menu .dlg.x.tabs.speech.model.menu
+        {*}[$menu cget -postcommand]
+        return $menu
     }
     proc entries {menu} { lmap i [lseq [expr {[$menu index end] + 1}]] { string trim "[$menu entrycget $i -image] [$menu entrycget $i -label]" } }
     proc offer {} {
         if {[winfo manager .w.offer] eq ""} { return hidden }
-        lassign [winfo children .w.offer] text button
-        list [$text cget -text] [expr {[$button cget -image] eq "" ? [$button cget -text] : [$button cget -image]}]
+        list [.w.offer.text cget -text] [expr {[.w.offer.button cget -image] eq "" ? [.w.offer.button cget -text] : [.w.offer.button cget -image]}]
     }
     proc errors {} { regexp -all {ERROR} [$::final get 1.0 end] }
 }
@@ -234,7 +234,7 @@ test settings-lists-downloads "Settings lists models to download among the insta
         puts "RESULT [entries $menu]"
         $menu invoke folder*
         update
-        puts "RESULT $::config(whisperov_modelfile) $::engine_loading [offer] <[string trim [$::partial get 1.0 end]]>"
+        puts "RESULT $::config(whisperov_modelfile) $::engine_loading [offer] <[partial]>"
         ::model_server::await {$::config(whisperov_modelfile) eq "folder"}
         puts "RESULT $::engine_loading $::engine::load_label [offer] [entries [menu_of whisperov_modelfile]]"
         wait_loaded
@@ -273,7 +273,7 @@ test settings-lists-files-to-download "the same list for an engine whose models 
 test missing-model-offers-download "a missing model in the list is offered, and its button downloads and loads it" -constraints tk -body {
     run_download {vad_engine threshold whisperov_modelfile folder} {
         puts "RESULT [::engine::initialize 1] [offer] [errors] $::transcribing [lindex $::saved end] [labels]"
-        [lindex [winfo children .w.offer] end] invoke
+        .w.offer.button invoke
         ::model_server::await {$::engine_loading}
         puts "RESULT $::engine::load_label [offer]"
         wait_loaded
@@ -303,7 +303,7 @@ test cancel-offers-again "Cancel goes back to the offer" -constraints tk -body {
     run_download {vad_engine threshold whisperov_modelfile folder} {
         set ::model_server::mode stall
         ::engine::initialize
-        set button [lindex [winfo children .w.offer] end]
+        set button .w.offer.button
         $button invoke
         ::model_server::await {$::model_server::requests > 0}
         puts "RESULT [offer]"
@@ -316,7 +316,7 @@ RESULT {folder is not installed. Size: 0 MB} download_icon <>"
 test later-choice-wins "a model chosen during a download stays chosen when it ends" -constraints tk -body {
     run_download {vad_engine threshold whisperov_modelfile folder} {
         ::engine::initialize
-        [lindex [winfo children .w.offer] end] invoke
+        .w.offer.button invoke
         set ::config(whisperov_modelfile) installed
         ::model_server::await {$::download::active eq ""}
         wait_loaded
@@ -331,7 +331,7 @@ test quit-during-download "quitting stops the download and removes its files" -c
         namespace eval ::pa { proc terminate {} {} }
         set ::model_server::mode stall
         ::engine::initialize
-        [lindex [winfo children .w.offer] end] invoke
+        .w.offer.button invoke
         ::model_server::await {[file exists [::models::path whisper-ov folder.part/config.json]]}
         puts "PID [pid $::download::pipe]"
         quit

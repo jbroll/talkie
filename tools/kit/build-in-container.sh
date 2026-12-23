@@ -91,12 +91,12 @@ done
 
 echo "Assembling"
 mkdir $lib/jbr $lib/tcllib
-for name in unix filewatch print pipe layout/layout layout/layoutoption layout/layoutdialog layout/layoutoptmenu; do
+for name in unix filewatch print pipe layout/layout layout/layoutoption; do
     cp /build/jbr.tcl/$name.tcl $lib/jbr/${name##*/}-1.0.tm
 done
 cp /build/tcllib/modules/json/*.tcl $lib/tcllib
 cp /build/talkie/talkie.map /sources/version $payload
-cp /build/talkie/src/*.tcl $payload/src
+cp -r /build/talkie/src/*.tcl /build/talkie/src/theme $payload/src
 rm $payload/src/test_*.tcl
 cp /build/talkie/tools/calibrate-vad.tcl $payload/tools
 cp /sources/silero_vad_16k.* $payload/models/vad
@@ -107,6 +107,7 @@ cp -r /sources/licenses $payload
 sed -i '1i Parakeet TDT-CTC 110M by NVIDIA, https://huggingface.co/nvidia/parakeet-tdt_ctc-110m\nThe sherpa-onnx project converted it to ONNX with 8-bit weights.\n' $payload/licenses/parakeet-110m
 for name in tcl tk thread critcl tcllib; do cp /build/$name/license.terms $payload/licenses/$name; done
 cp /build/portaudio/LICENSE.txt $payload/licenses/portaudio
+mv $payload/src/theme/LICENSE $payload/licenses/sun-valley-theme
 for name in talkie jbr.tcl; do cp /build/$name/LICENSE $payload/licenses/$name; done
 cp -r /build/openvino/*.dist-info/licenses $payload/licenses/openvino
 for name in openvino-genai openvino-tokenizers; do

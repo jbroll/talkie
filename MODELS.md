@@ -39,7 +39,7 @@ after dropping its directory into the matching `models/<engine>/` folder.
 
 Settings, and every message in the window, use the name in the second column. The settings file and the `models/` folder use the third. A model without a short name appears under its own.
 
-Settings lists them together with the installed models, by family and then by size, and marks them with a download icon. Choosing one downloads it, shows the progress in a row under the partial-text line, and then loads it. If the model in the settings is missing and is one of these, the window offers it with a button that has the same icon. Nothing is downloaded before you click. Cancel or Quit stops a download and removes its files.
+Settings lists them together with the installed models, by family and then by size, and marks them with a download icon. Choosing one downloads it, shows the progress in a row under the text, and then loads it. If the model in the settings is missing and is one of these, the window offers it with a button that has the same icon. Nothing is downloaded before you click. Cancel or Quit stops a download and removes its files.
 
 Downloads need `curl`, or `wget` when there is no `curl`, and `sha256sum`. The files come from Hugging Face, from fixed versions listed in `src/models.tcl` with their SHA-256. A model appears under its own name only when every file matches; before that it is `<name>.part`. A failed download shows the address and the reason, and choosing the model again retries. In a checkout the models go to `models/`, or the folder `TALKIE_MODELS` names. [docs/install.md](docs/install.md#models) says where a kit keeps them.
 
@@ -86,7 +86,7 @@ heavily on `sherpa_num_threads` (2→4 threads ≈ 3.6× faster).
 
 ## whisper-ov (OpenVINO GenAI, in-process)
 
-Select `whisper-ov` in Settings → Speech Engine. The default model is
+Select `whisper-ov` in Settings → Engine. The default model is
 `models/whisper-ov/whisper-base.en-int8-ov` (OpenVINO IR, from
 `OpenVINO/whisper-base.en-int8-ov` on HF): on the NPU it decodes the 7 s head
 clip in ~0.38 s and the full 26 s clip in ~0.56 s. Batch engine: buffers the
@@ -129,7 +129,7 @@ make -C src/ov
 
 ## whisper-cpp (whisper.cpp, in-process)
 
-Select `whisper-cpp` in Settings → Speech Engine, and pick your
+Select `whisper-cpp` in Settings → Engine, and pick your
 NVIDIA, AMD or Intel GPU by name as its Device. It runs through Vulkan. Models are single `.bin` files; the
 binding tells Parakeet from Whisper by the file header.
 

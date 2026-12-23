@@ -84,11 +84,8 @@ package require audio
 set ::transcribing 0
 set ::audiolevel 0
 set ::confidence 0
-set ::buffer_health 0
-set ::buffer_overflows 0
 set ::vad_prob -1.0
 set ::vad_storm 0
-set ::vad_meter "Thr: 25.00"
 
 proc quit {} {
     try { ::download::cancel } on error message { puts stderr "Cannot stop the download: $message" }
@@ -119,6 +116,7 @@ source [file join $script_dir feedback.tcl]
 
 # Load engine abstraction layer
 source [file join $script_dir engine.tcl]
+show_model_title
 source [file join $script_dir output.tcl]
 source [file join $script_dir audio.tcl]
 
@@ -137,47 +135,9 @@ proc get_model_path {modelfile} {
 }
 
 
-set ::final_text_count 0
-
 proc final_text {text confidence {vosk_ms 0} {duration 0}} {
-    set final_text_lines [$::final cget -height]
-
-    set timestamp [clock format [clock seconds] -format "%H:%M:%S"]
     puts stderr [::audio::final_log_line $text $confidence $duration]
-
-    if {$::final_text_count >= $final_text_lines } {
-        $::final delete 1.0 2.0
-    } else {
-        incr ::final_text_count
-    }
-
-    # Timing string carries the utterance duration (decode ms retired)
-    set timing_str [::audio::final_timing_str $duration]
-
-    $::final config -state normal
-    $::final insert end "$timestamp " "timestamp"
-    $::final insert end "([format "%.0f" $confidence])$timing_str: $text\n"
-    $::final see end
-    $::final config -state disabled
-}
-
-proc error_text {message} {
-    $::final tag configure error -foreground #C00000
-    note_text "ERROR: $message" error
-}
-
-proc note_text {message {tag ""}} {
-    $::final config -state normal
-    $::final insert end "[clock format [clock seconds] -format "%H:%M:%S"] $message\n" $tag
-    $::final see end
-    $::final config -state disabled
-}
-
-proc partial_text {text} {
-    $::partial config -state normal
-    $::partial delete 1.0 end
-    $::partial insert end $text
-    $::partial config -state disabled
+    add_line $text
 }
 
 after idle {

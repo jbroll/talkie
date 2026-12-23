@@ -10,7 +10,9 @@ namespace eval ::about {
 
     proc components {} {
         variable root
-        if {![info exists ::kit_id]} { return [list [list talkie [file join $root LICENSE]]] }
+        if {![info exists ::kit_id]} {
+            return [list [list sun-valley-theme [file join $root src theme LICENSE]] [list talkie [file join $root LICENSE]]]
+        }
         lsort -index 0 [files [file join $root licenses]]
     }
 
@@ -52,18 +54,20 @@ namespace eval ::about {
         wm title .about "About Talkie"
         grid [row .about.x -sticky news {
             -sticky news
-            -label.anchor w
-            label .heading -wraplength 600 - - - &
+            ttk::label .heading -wraplength 600 -style Head.TLabel - - - &
             entry .link - - - &
-            @ "MIT License, Copyright (c) 2024-2026 John Roll" - - - &
-            label .error -foreground "#C00000" - - - &
-            @ "Included components. Choose one to read its license." - - - &
+            ttk::label .copyright -text "MIT License, Copyright (c) 2024-2026 John Roll" - - - &
+            ttk::label .error -style Error.TLabel - - - &
+            ttk::label .included -text "Included components. Choose one to read its license." - - - &
             -rowweight 1
             listbox .list -width 0 -height 20 -exportselection 0
-            scrollbar .names -command "%w.list yview"
+            ttk::scrollbar .names -command "%w.list yview"
             text .text -width 80 -height 20 -wrap word -state disabled
-            scrollbar .lines -command "%w.text yview"
-        }] -sticky news
+            ttk::scrollbar .lines -command "%w.text yview"
+        }] -sticky news -padx 14 -pady 14
+        ::style::panel .about.x.list
+        ::style::panel .about.x.text
+        grid configure .about.x.heading .about.x.link .about.x.copyright .about.x.error .about.x.included -pady {0 6}
         grid rowconfigure .about 0 -weight 1
         grid columnconfigure .about 0 -weight 1
         grid columnconfigure .about.x 2 -weight 1
@@ -73,17 +77,24 @@ namespace eval ::about {
         .about.x.list configure -listvariable ::about::names -yscrollcommand {.about.x.names set}
         .about.x.text configure -yscrollcommand {.about.x.lines set}
         bind .about.x.list <<ListboxSelect>> ::about::choose
-        style_link .about.x.link
+        make_link .about.x.link
+        bind .about <FocusIn> { if {"%W" eq ".about"} { ::style::check } }
     }
 
     # An entry, so that the address can be selected and copied when no browser opens
-    proc style_link {link} {
+    proc make_link {link} {
         variable url
         $link configure -textvariable ::about::url -state readonly -relief flat -borderwidth 0 -highlightthickness 0 \
-            -readonlybackground [.about cget -background] -foreground blue -cursor hand2 \
-            -font [concat [font actual TkTextFont] {-underline 1}] -width [string length $url]
+            -cursor hand2 \
+            -font [concat [font actual SunValleyBodyFont] {-underline 1}] -width [string length $url]
+        color_link $link
+        bind $link <<ThemeChanged>> {::about::color_link %W}
         bind $link <ButtonRelease-1> {::about::follow %W}
         bind $link <Return> ::about::open_url
+    }
+
+    proc color_link {link} {
+        $link configure -readonlybackground [::style::color bg] -foreground [::style::color accent]
     }
 
     proc read_license {path} {
