@@ -1,10 +1,11 @@
 # sherpa.tcl - Critcl sherpa-onnx bindings: streaming and offline recognizers.
 package require critcl 3.1
 
-critcl::cflags -x c++ -std=c++17 \
-    -I[file join [file dirname [file dirname [file normalize [info script]]]] common] \
-    -I$::env(HOME)/.local/include
-critcl::clibraries -L$::env(HOME)/.local/lib -lsherpa-onnx-c-api -lonnxruntime -lm -lstdc++
+set common [file join [file dirname [file dirname [file normalize [info script]]]] common]
+source [file join $common native.tcl]
+critcl::cflags -x c++ -std=c++17 -I$common
+native_library sherpa-onnx $::env(HOME)/.local/include $::env(HOME)/.local/lib
+critcl::clibraries -lsherpa-onnx-c-api -lonnxruntime -lm -lstdc++
 critcl::clibraries -L[dict getdef [array get ::env] TALKIE_TCL_LIB /home/john/pkg/install/lib] -ltclstub
 
 namespace eval sherpa {}

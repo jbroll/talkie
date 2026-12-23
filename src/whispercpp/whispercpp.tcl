@@ -1,14 +1,15 @@
 # whispercpp.tcl - Critcl whisper.cpp bindings: Whisper and Parakeet on the CPU or a Vulkan GPU.
 package require critcl 3.1
 
-set wcpp $::env(HOME)/.local/lib/whisper.cpp
-critcl::cflags -x c++ -std=c++17 \
-    -I[file join [file dirname [file dirname [file normalize [info script]]]] common] \
-    -I$wcpp/include
+set common [file join [file dirname [file dirname [file normalize [info script]]]] common]
+source [file join $common native.tcl]
+critcl::cflags -x c++ -std=c++17 -I$common
 critcl::clibraries -L[dict getdef [array get ::env] TALKIE_TCL_LIB /home/john/pkg/install/lib] -ltclstub -lstdc++ -ldl
-critcl::clibraries -L$wcpp -lwhisper -lparakeet -lggml -lggml-base
+set wcpp $::env(HOME)/.local/lib/whisper.cpp
+native_library whisper.cpp $wcpp/include $wcpp
+critcl::clibraries -lwhisper -lparakeet -lggml -lggml-base
 # DT_RPATH, not DT_RUNPATH: libwhisper finds libggml through it.
-critcl::ldflags -Wl,--disable-new-dtags -Wl,-rpath,$wcpp
+critcl::ldflags -Wl,--disable-new-dtags
 
 namespace eval whispercpp {}
 

@@ -1,21 +1,20 @@
 # ov.tcl - Critcl OpenVINO bindings: generic inference (C API) and Whisper (GenAI).
 package require critcl 3.1
 
+set common [file join [file dirname [file dirname [file normalize [info script]]]] common]
+source [file join $common native.tcl]
+critcl::cflags -x c++ -std=c++17 -I$common
+critcl::clibraries -L[dict getdef [array get ::env] TALKIE_TCL_LIB /home/john/pkg/install/lib] -ltclstub -lstdc++
+
 set ov_venv [lindex [lsort [glob -nocomplain \
     $::env(HOME)/pkg/ov-genai-venv/lib/python*/site-packages]] 0]
-if {$ov_venv eq ""} { error "ov build: ov-genai-venv not found" }
-set ov_libs [file join $ov_venv openvino libs]
-set ov_genai_libs [file join $ov_venv openvino_genai]
-
-critcl::cflags -x c++ -std=c++17 \
-    -I[file join [file dirname [file dirname [file normalize [info script]]]] common] \
-    -I/home/john/pkg/openvino.genai-2026.4/src/cpp/include \
-    -I[file join $ov_venv openvino include]
-critcl::clibraries -L[dict getdef [array get ::env] TALKIE_TCL_LIB /home/john/pkg/install/lib] -ltclstub -lstdc++
-critcl::clibraries -L$ov_genai_libs -l:libopenvino_genai.so.2641
-critcl::clibraries -L$ov_libs -l:libopenvino.so.2641 -l:libopenvino_c.so.2641
+if {$ov_venv eq "" && ![info exists ::env(TALKIE_NATIVE_LIBS)]} { error "ov build: ov-genai-venv not found" }
+native_library openvino \
+    [list /home/john/pkg/openvino.genai-2026.4/src/cpp/include [file join $ov_venv openvino include]] \
+    [list [file join $ov_venv openvino_genai] [file join $ov_venv openvino libs]]
+critcl::clibraries -l:libopenvino_genai.so.2641 -l:libopenvino.so.2641 -l:libopenvino_c.so.2641
 # DT_RPATH, not DT_RUNPATH: the OpenVINO libraries load each other through it.
-critcl::ldflags -Wl,--disable-new-dtags -Wl,-rpath,$ov_genai_libs -Wl,-rpath,$ov_libs
+critcl::ldflags -Wl,--disable-new-dtags
 
 # Namespace
 namespace eval ov {}

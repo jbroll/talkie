@@ -9,3 +9,29 @@ tcllib     2.0                  https://github.com/tcltk/tcllib/archive/refs/tag
 portaudio  19.7.0               https://github.com/PortAudio/portaudio/archive/refs/tags/v19.7.0.tar.gz                    5af29ba58bbdbb7bbcefaaecc77ec8fc413f0db6f4c4e286c40c3e1b83174fa0
 silero_vad_16k.xml  2026-12-22  models/vad/silero_vad_16k.xml  fce8ebeda570c8fbe65320940c804d1a23dccec80af29f3a6ec0c19b5214839d
 silero_vad_16k.bin  2026-12-22  models/vad/silero_vad_16k.bin  c07599f6aaaddd8ccc289e7ed0c7f85270202e5b44cf4b7fc953bf37d78a39f0
+# The OpenVINO wheels are zip files; the kit takes only their shared libraries. The headers of GenAI are not in its wheel.
+openvino             2026.4.1    https://files.pythonhosted.org/packages/77/cf/830aff97404d73b8ada3ba3f02a626089a384299322cb94b52c37eaebd18/openvino-2026.4.1-22982-cp314-cp314-manylinux_2_28_x86_64.whl  3631dd889dccf3d5087775948590a6609a662f90c24a9cf85bb4dfa0cdd7fd2f
+openvino-genai       2026.4.1.0  https://files.pythonhosted.org/packages/dd/08/255d28531ea576648380fefbf7329e6b82d806a71013738e672136609260/openvino_genai-2026.4.1.0-2636-cp314-cp314-manylinux_2_28_x86_64.whl  1d05fd35ede9a84bb61bdaec513093e7a8f11cc5f5b4819845f83970dc3c027f
+openvino-tokenizers  2026.4.1.0  https://files.pythonhosted.org/packages/8d/63/03b056370f6fa951256a1190b56e582b9315cab559e5338b3133b6eb87b1/openvino_tokenizers-2026.4.1.0-py3-none-manylinux_2_28_x86_64.whl  f30dc9d6dd9e485b10495bcf72fc257f33bf35938da783fbb8f17c98c5ab517f
+openvino-genai-headers  2026.4.1.0  https://github.com/openvinotoolkit/openvino.genai/archive/ab01d1771e4adaa0e1e08e9d630def170572506c.tar.gz  0e9554746207f6388c044de23a8aa7fe903e24f010ecaaf9e87a4c8b751e8ffe
+vosk         0.3.45   https://github.com/alphacep/vosk-api/releases/download/v0.3.45/vosk-0.3.45-py3-none-linux_x86_64.whl  591fc455cbebedded21a3945e5bb995ed2a3ee0f9c44a800558bad8a98d8a142
+vosk_api.h   0.3.45   https://raw.githubusercontent.com/alphacep/vosk-api/cf2560c9f8a49d3d366b433fdabd78c518231bec/src/vosk_api.h  4c96a346cb233c0dd2f9e84aa0d1e54bad05d738e14545f0f0227a1ee94f4261
+# no-tts: the other build contains espeak-ng, which is GPL
+sherpa-onnx  1.13.4   https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.4/sherpa-onnx-v1.13.4-linux-x64-shared-no-tts.tar.bz2  e61f550ab6fe44a0c00f862df7e0985d95ca0fc1883688337ae4816378bd2727
+whisper.cpp  1.9.6    https://github.com/ggml-org/whisper.cpp/archive/96ec4d9823e9d0211944172da35f9f29134af990.tar.gz  4d46e659151f31535b3947e322a58b0c604d3cbe93dfb284294e989a19d25ad7
+# shaderc and the three repositories its DEPS file names, to build glslc
+shaderc         2026.5       https://github.com/google/shaderc/archive/a990be083b48bd2357fe0c2db553ca92ac125494.tar.gz           bd9da3e86f6b36d3ad38daf8571066324fb424e112bf24de137617b0688992cd
+glslang         d1af4663be   https://github.com/KhronosGroup/glslang/archive/d1af4663be4afac702c852479b233a93272165b9.tar.gz        74806a9792383a064bff66be49fa205aaef241a13b4fb517ccb3a41b0a089413
+spirv-tools     bae21b0ecc   https://github.com/KhronosGroup/SPIRV-Tools/archive/bae21b0eccf2959ae63addd37723403a30eb1070.tar.gz    a8dc95612d2d8f75b3b5a71030043f3bfb72e5038c446d6ca49a997b50482521
+spirv-headers   1.4.370.0    https://github.com/KhronosGroup/SPIRV-Headers/archive/fb1379425b16e58dcbdda7be0f8604a7f5cdce78.tar.gz  392a1bdee677e72186fa1bebca50231bc66a3c266ea3288a8aec5f2ff61e0074
+vulkan-headers  1.4.370.0    https://github.com/KhronosGroup/Vulkan-Headers/archive/ca4ece43971296ea761ab4d80425b2bdc142db71.tar.gz f8824478c88810ab1430de1a603874158fdcf45ab9784dc4d0c30b693ccede13
+# License texts that the archives above lack. libvosk contains Kaldi, OpenFst, OpenBLAS and CLAPACK.
+licenses/vosk         0.3.45      https://raw.githubusercontent.com/alphacep/vosk-api/cf2560c9f8a49d3d366b433fdabd78c518231bec/COPYING  bb618af833c817ab01c1564bd3ec75ba4b4f9cf30910a4a2168e30a674ee8cc6
+licenses/kaldi        bc5baf1423  https://raw.githubusercontent.com/alphacep/kaldi/bc5baf14231660bd50b7d05788865b4ac6c34481/COPYING     3fd3dd523b1717f1fb2ae40896df943d767fa5e664e46156c2dba7094f0d7172
+licenses/openfst      18e94e6387  https://raw.githubusercontent.com/alphacep/openfst/18e94e63870ebcf79ebb42b7035cd3cb626ec090/COPYING   dd0c6c9378a98b6a0e96b559b285c8506434fe2691eeeef151e8a8c1c492778e
+licenses/openblas     0.3.20      https://raw.githubusercontent.com/OpenMathLib/OpenBLAS/0b678b19dc03f2a999d6e038814c4c50b9640a4e/LICENSE  190b5a9c8d9723fe958ad33916bd7346d96fab3c5ea90832bb02d854f620fcff
+licenses/clapack      3.2.1       https://raw.githubusercontent.com/alphacep/clapack/f4e1647de96343fb20eea08a9d4f0e0d04c31c51/COPYING   23014869214a231525b38c39fdb5f82364fa24154ac80fdcab2a79671460fd09
+licenses/sherpa-onnx  1.13.4      https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/142807252687d81b40d6315f23470a1512a00de3/LICENSE  cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+licenses/onnxruntime  1.27.0      https://raw.githubusercontent.com/microsoft/onnxruntime/8f0278c77bf44b0cc83c098c6c722b92a36ac4b5/LICENSE  2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c
+licenses/onnxruntime-third-party  1.27.0  https://raw.githubusercontent.com/microsoft/onnxruntime/8f0278c77bf44b0cc83c098c6c722b92a36ac4b5/ThirdPartyNotices.txt  0e07b95f3a8d6230037707c5c4a2b554d12c4cb67369669ac255635528ffcee2
+licenses/silero-vad   446da2ad95  https://raw.githubusercontent.com/snakers4/silero-vad/446da2ad95fc90d67a3b12e12ea3f5410b9b3ec4/LICENSE  2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b
