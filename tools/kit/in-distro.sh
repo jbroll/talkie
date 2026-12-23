@@ -32,6 +32,9 @@ package ifneeded Thread 99.0 {error TRAPPED-Thread}'
     done
 fi
 
+# A default microphone, silent, so that the kit starts as it does on a desktop
+echo "pcm.!default { type null }" >/etc/asound.conf
+
 timeout -k 5 300 /kit --check 2>&1
 echo "@check-exit $?"
 timeout -k 5 600 /tclsh /transcribe.tcl "$HOME"/.cache/talkie/kit-* /models /sample.wav 2>&1

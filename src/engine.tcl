@@ -220,7 +220,6 @@ namespace eval ::engine {
                 lappend ::auto_path [file join $script_dir ov lib ov]
                 lappend ::auto_path [file join $script_dir whispercpp lib whispercpp]
 
-                package require json
                 package require audio
 
                 # Common STT dispatch layer
@@ -247,11 +246,11 @@ namespace eval ::engine {
                 }
 
                 if {![file exists $model_path]} {
-                    return [json::dict2json [list status error error "Model not found: $model_path"]]
+                    return [list status error error "Model not found: $model_path"]
                 }
                 set recognizer [stt::create $engine_name $model_path $sample_rate [array get config]]
                 set stt_handle $recognizer
-                return [json::dict2json {status ok message "Processing worker initialized"}]
+                return {status ok}
             }
 
             proc seed_floor {} {
@@ -862,10 +861,9 @@ namespace eval ::engine {
             return [initialize $listen]
         }
         if {!$code} {
-            set response [json::json2dict $result]
-            if {[dict get $response status] ne "ok"} {
+            if {[dict get $result status] ne "ok"} {
                 set code 1
-                set result [dict getdef $response error $result]
+                set result [dict get $result error]
             }
         }
         if {$code} {

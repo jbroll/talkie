@@ -776,7 +776,7 @@ proc init_worker {app engine model config script} {
         source [file join @APP@ engine.tcl]
         eval $::engine::processing_worker_script
         set r [::processing::worker::init main @ENGINE@ critcl @MODEL@ 16000 @APP@ @CONFIG@]
-        set status [dict get [json::json2dict $r] status]
+        set status [dict get $r status]
         @SCRIPT@
     }] 2>@1
 }

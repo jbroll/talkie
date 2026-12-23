@@ -113,8 +113,7 @@ run_system() {
     ! grep -q '^microphones: cannot list' "$out" || failed+=("--check cannot list microphones")
     grep -q '^@transcribe-exit 0$' "$out" || failed+=("transcription failed")
     grep '^@text ' "$out" | cmp -s - "$logs/expected" || failed+=("text differs from the checkout's")
-    # The start looks for the model first, so this message means that it is there
-    grep -q "^ERROR: Microphone 'default' was not found" "$out" || failed+=("the start did not reach the microphone")
+    grep -q 'Audio capture running' "$out" || failed+=("the default model or the microphone did not start")
     grep -q '^ERROR: Talkie cannot type: .*/dev/uinput' "$out" || failed+=("no message about /dev/uinput")
     ! grep -q '^@fail ' "$out" || failed+=("$(grep '^@fail ' "$out" | cut -c7- | paste -sd';')")
     ! grep -q TRAPPED "$out" || failed+=("loaded a broken package")
