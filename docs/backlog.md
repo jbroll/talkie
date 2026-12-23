@@ -47,3 +47,17 @@ such as é, — and curly quotes, are not typed, and the window names them.
 - Two runs at the same time write to the same log folder, `build/distros/`.
 - Its cleanup can miss a container that is still being created when the run is
   stopped, and that container stays.
+
+## Confidence setting ignored after a first model download
+
+In `config_init`, `::output::sync_config` runs only when the first engine load
+begins. When the model is missing at start and is then downloaded, the output
+worker keeps the confidence threshold 100, whatever the settings file says, until
+the setting changes or Talkie restarts. Calling `sync_config` right after
+`::output::initialize` would fix it.
+
+## Kit: owner of the cache folder
+
+`tools/kit/main.tcl` refuses a `kit-<id>` folder owned by another user, but does
+not check the `talkie` folder above it. With `XDG_CACHE_HOME` in a shared folder,
+another user who made `talkie/` there could replace the kit while Talkie runs.
