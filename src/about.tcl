@@ -86,15 +86,26 @@ namespace eval ::about {
         bind $link <Return> ::about::open_url
     }
 
-    proc choose {} {
-        variable paths
-        set index [.about.x.list curselection]
-        if {$index eq ""} return
-        set channel [open [lindex $paths $index]]
+    proc read_license {path} {
+        set channel [open $path]
         # tcl8 reads a byte that is not UTF-8 as Latin-1 instead of raising an error
         fconfigure $channel -encoding utf-8 -profile tcl8
-        set license [read $channel]
-        close $channel
+        try { read $channel } finally { close $channel }
+    }
+
+    proc choose {} {
+        variable paths
+        variable error
+        set index [.about.x.list curselection]
+        if {$index eq ""} return
+        set license ""
+        set error ""
+        try {
+            set license [read_license [lindex $paths $index]]
+        } on error {message} {
+            set error "Cannot read the license: $message"
+            puts stderr $error
+        }
         .about.x.text configure -state normal
         .about.x.text delete 1.0 end
         .about.x.text insert end $license

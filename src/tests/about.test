@@ -72,6 +72,24 @@ proc run_app {path script} {
     }] 2>@1
 }
 set opened [file join [temporaryDirectory] about-opened]
+
+test unreadable-license "a license that cannot be read is an error, and no other license stays on screen" -constraints tk -body {
+    run_app [programs unreadable ""] [string map [list @KIT@ $kit] {
+        proc ::about::components {} { list {bad @KIT@/none} {talkie @KIT@/licenses/talkie} }
+        proc pick {i} {
+            .about.x.list selection clear 0 end
+            .about.x.list selection set $i
+            ::about::choose
+            puts "RESULT <[string trim [.about.x.text get 1.0 end]]> <$::about::error>"
+        }
+        ::about::show
+        pick 1
+        pick 0
+        pick 1
+    }]
+} -match glob -result "*RESULT <MIT License> <>
+*RESULT <> <Cannot read the license: *none*no such file or directory>
+RESULT <MIT License> <>*"
 set record "echo \"\$@\" > '$opened'"
 
 test about-button "About is beside Config, and the text boxes still span the window" -constraints tk -body {
