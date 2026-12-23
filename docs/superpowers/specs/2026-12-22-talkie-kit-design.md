@@ -95,7 +95,8 @@ failure selects another engine, model, device or microphone.
   libstdc++ parts link statically. No kit file may need more than `GLIBC_2.28` or
   `GLIBCXX_3.4.25`; the build fails if one does.
 - Required from the system: glibc, libstdc++, libasound, libX11, libXft,
-  libXss, libXext, fontconfig, freetype. Sound servers work through ALSA's
+  libXext, libXrender, fontconfig, freetype, zlib. Tk is built without libXss,
+  which AlmaLinux 10 no longer packages; only `tk inactive` needs it. Sound servers work through ALSA's
   `default` device.
 - Kit size: under 90 MB. Measured zipped sizes: OpenVINO CPU 32, NPU plugin 4,
   whisper.cpp 20, sherpa-onnx 10, Vosk 7, Tcl and Tk 3.

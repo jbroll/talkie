@@ -30,7 +30,7 @@ run ./configure --prefix=$prefix --disable-shared --disable-rpath
 run make
 run make install-binaries install-libraries install-headers
 cd /build/tk/unix
-run ./configure --prefix=$prefix --with-tcl=/build/tcl/unix --enable-shared --disable-rpath
+run ./configure --prefix=$prefix --with-tcl=/build/tcl/unix --enable-shared --disable-xss --disable-rpath
 run make
 run make install-binaries install-libraries install-headers
 cp -r $prefix/lib/libtcl9tk9.1.so $prefix/lib/tk9.1 $lib
