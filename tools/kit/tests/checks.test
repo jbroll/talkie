@@ -68,6 +68,22 @@ test paths-truncated "a library readelf cannot read stops the check" -body {
     check check-paths.sh cut.so [string range $good 0 4999]
 } -match glob -result {1 *}
 
+test source-addresses "every component with an address is listed, a license text by the source it is from" -body {
+    set list [makeFile {# name  version  URL, or path in this repository  SHA-256
+tcl  98f7  https://github.com/tcltk/tcl/archive/98f7.tar.gz  aa
+model.bin  2026  models/vad/model.bin  bb
+licenses/kaldi  bc5b  https://raw.githubusercontent.com/alphacep/kaldi/bc5b/COPYING  cc
+licenses/eigen-mpl2  5.0.1  https://gitlab.com/libeigen/eigen/-/raw/bc3b/COPYING.MPL2  dd} sources.txt]
+    exec [file join $here .. source-addresses.sh] $list
+} -cleanup {removeFile sources.txt} -match glob -result {*
+
+tcl 98f7
+    https://github.com/tcltk/tcl/archive/98f7.tar.gz
+kaldi bc5b
+    https://github.com/alphacep/kaldi/tree/bc5b
+eigen-mpl2 5.0.1
+    https://gitlab.com/libeigen/eigen/-/tree/bc3b}
+
 set failed $::tcltest::numTests(Failed)
 cleanupTests
 exit [expr {$failed > 0}]

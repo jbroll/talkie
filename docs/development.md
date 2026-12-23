@@ -27,7 +27,7 @@ tools/kit/build.sh
 It needs `podman`, not root, and writes `build/talkie-<git describe>-x86_64`. It packs the files git tracks, as they are in the working tree.
 
 - Everything compiled is built in an AlmaLinux 8 container with `gcc-toolset-14` (`tools/kit/Containerfile`, image pinned by digest).
-- Sources are listed in `tools/kit/sources.txt` with a commit or release and a SHA-256. They are fetched into `build/sources/`. The network is used for them and for the container image. The compile steps run with `--network=none`.
+- Sources are listed in `tools/kit/sources.txt` with a commit or release and a SHA-256. They are fetched into `build/sources/`. `licenses/source-addresses` in the kit is made from that list. The network is used for the sources and for the container image. The compile steps run with `--network=none`.
 - critcl is the `jbroll/critcl` fork, pinned there. Upstream lacks the Tk 9 fixes that TkX needs.
 - The two `silero_vad_16k` files come from `models/vad/`, which git ignores. Make them first as [MODELS.md](../MODELS.md#silero-vad) describes.
 - whisper.cpp is kept in `build/whisper.cpp-<hash of its inputs>`. A build with it takes about 2 minutes, without it about 17.

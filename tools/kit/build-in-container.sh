@@ -114,6 +114,7 @@ for name in openvino-genai openvino-tokenizers; do
 done
 tar -xOf /sources/whisper.cpp --wildcards --no-wildcards-match-slash '*/LICENSE' >$payload/licenses/whisper.cpp
 tar -xOf /sources/vulkan-headers --wildcards --no-wildcards-match-slash '*/LICENSE.md' >$payload/licenses/vulkan-headers
+/kit/source-addresses.sh /kit/sources.txt >$payload/licenses/source-addresses
 find $payload -name teapot.txt -delete  # names the build machine and date
 cp /kit/main.tcl $vfs
 

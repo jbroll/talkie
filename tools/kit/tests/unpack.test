@@ -207,6 +207,17 @@ test unwritable-cache "a cache that cannot be written is named, exit 1" -constra
     list $failed $code [string match "*Talkie cannot unpack to [file join $cache talkie]: *permission denied*" $out]
 } -cleanup { file attributes $cache -permissions 0755 } -result {1 1 1}
 
+test folder-of-another-user "a folder that another user owns is named and not run, exit 1" -constraints noexecMount -body {
+    set cache [fresh_cache]
+    set folder [file join $cache talkie kit-aaa]
+    file mkdir $folder
+    # In this namespace /usr belongs to nobody
+    catch {exec unshare -rm sh -c {
+        mount --rbind /usr "$1/talkie/kit-aaa" && XDG_CACHE_HOME=$1 timeout 30 "$2"; echo "code $?"
+    } sh $cache $kit 2>@1} out
+    regexp "Talkie does not start from $folder: it belongs to another user.*\ncode 1$" $out
+} -result 1
+
 test full-disk "a full disk is named, exit 1, and no partial folder stays" -constraints noexecMount -body {
     set cache [fresh_cache]
     catch {exec unshare -rm sh -c {

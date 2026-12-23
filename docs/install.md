@@ -107,6 +107,14 @@ Then, in Config:
 
 `--check` prints whether each engine loads, then the devices, microphones and `/dev/uinput` access it found. It exits 1 if an engine cannot load. A missing sound library shows as `microphones: cannot list` and does not change the exit status. It does not test the libraries the window needs. If the window does not open, run the kit from a terminal and read the error, which names the missing library.
 
+If a file of the unpacked kit is missing or damaged, quit Talkie, delete the unpacked kits and start Talkie again. It unpacks a new copy:
+
+```bash
+rm -rf ~/.cache/talkie/kit-*
+```
+
+Talkie refuses to start from an unpacked kit that belongs to another user. Set `XDG_CACHE_HOME` to a folder of your own.
+
 Talkie writes its messages to the terminal it was started from.
 
 ## Files

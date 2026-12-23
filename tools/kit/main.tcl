@@ -83,6 +83,10 @@ proc ::kit::remove_old {} {
 }
 
 if {![file isdirectory $::kit::folder]} { ::kit::unpack }
+# Its owner could change what runs here
+if {![file owned $::kit::folder]} {
+    ::kit::fail "Talkie does not start from $::kit::folder: it belongs to another user. Set XDG_CACHE_HOME to a folder of your own and start Talkie again"
+}
 if {![file exists $::kit::script]} {
     ::kit::fail "Talkie cannot start: $::kit::script is missing. Delete $::kit::folder and start Talkie again"
 }
