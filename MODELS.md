@@ -2,8 +2,8 @@
 
 Talkie has four in-process engines: **vosk** (Kaldi, streaming),
 **sherpa-onnx** (auto-detects the model kind), **whisper-ov** (OpenVINO
-GenAI, CPU or NPU) and **whisper-cpp**. A checkout's default is **sherpa-onnx** with
-parakeet-ctc. A kit's is **whisper-ov** with `whisper-base.en-int8-ov`.
+GenAI, CPU or NPU) and **whisper-cpp**. The default is **sherpa-onnx** with
+Parakeet 110M (`sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8`), which a kit contains.
 
 Put models under `models/<engine>/`. For `sherpa-onnx`, drop **any** supported model
 directory into `models/sherpa-onnx/` — they all appear together in the Settings →
@@ -154,6 +154,17 @@ and with fan-like noise added at 5 dB. The time is the median for clips of 4 to
 The counts include sound labels, which Talkie drops. Parakeet took 0.2 to 1.3 s
 for clips of 2 to 25 s on Intel Arc (Meteor Lake) and on the Radeon built into a
 Ryzen 7 7700, and 0.3 to 2.9 s on those machines' CPUs.
+
+## Small models
+
+Measured 2026-12-23 on the CPU of a Core Ultra laptop, with the same clips:
+
+| Model | Size | Word errors, clean / noisy | Time | Text from no speech |
+|---|---|---|---|---|
+| Whisper tiny (`whisper-ov`) | 49 MB | 7.3% / 13.1% | 0.5 s | 12 of 12 |
+| Whisper base (`whisper-ov`) | 85 MB | 5.3% / 9.4% | 0.8 s | 12 of 12 |
+| Moonshine tiny | 124 MB | 5.2% / 12.7% | 0.2 s | 0 of 12 |
+| Parakeet 110M (default) | 132 MB | 3.2% / 5.4% | 0.7 s | 0 of 12 |
 
 ## Silero VAD
 

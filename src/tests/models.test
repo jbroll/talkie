@@ -57,6 +57,27 @@ test root-env-empty-ignored "an empty TALKIE_MODELS is not set" -setup {
     ::models::root
 } -result [file join $repo models]
 
+test bundled "a kit lists and finds its own models beside the user's, and the user's copy comes first" -setup {
+    bare
+    set ::kit_id abc
+    set dir [makeDirectory bundled]
+    set ::env(TALKIE_MODELS) $dir/mine
+    set install $::models::install
+    set ::models::install $dir/kit
+    foreach f {kit/models/vosk/a kit/models/vosk/both mine/vosk/both mine/vosk/b} { file mkdir $dir/$f }
+} -cleanup {
+    set ::models::install $install
+    removeDirectory bundled
+    clean
+} -body {
+    lmap name {a both b none} { string range [::models::path vosk $name] [string length $dir/] end }
+} -result {kit/models/vosk/a mine/vosk/both mine/vosk/b mine/vosk/none}
+
+test bundled-checkout "a checkout looks in one folder" -setup {
+    bare
+    set ::env(TALKIE_MODELS) /my/models
+} -cleanup clean -body { ::models::roots } -result /my/models
+
 test silero-ignores-root "Silero stays with the installation" -setup {
     bare
     set ::kit_id abc

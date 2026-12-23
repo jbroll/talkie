@@ -21,7 +21,7 @@ done
 for name in openvino openvino-genai openvino-tokenizers vosk; do
     unzip -q /sources/$name -d /build/$name
 done
-mkdir -p /build/talkie $lib $payload/src $payload/tools $payload/models/vad
+mkdir -p /build/talkie $lib $payload/src $payload/tools $payload/models/{vad,sherpa-onnx}
 tar -xf /sources/talkie.tar -C /build/talkie
 
 echo "Building Tcl and Tk"
@@ -103,7 +103,11 @@ cp /build/talkie/src/*.tcl $payload/src
 rm $payload/src/test_*.tcl
 cp /build/talkie/tools/calibrate-vad.tcl $payload/tools
 cp /sources/silero_vad_16k.* $payload/models/vad
+tar -xf /sources/parakeet-110m -C $payload/models/sherpa-onnx --exclude=test_wavs
+chown -R root:root $payload/models
 cp -r /sources/licenses $payload
+# CC BY asks for the author and the changes
+sed -i '1i Parakeet TDT-CTC 110M by NVIDIA, https://huggingface.co/nvidia/parakeet-tdt_ctc-110m\nThe sherpa-onnx project converted it to ONNX with 8-bit weights.\n' $payload/licenses/parakeet-110m
 for name in tcl tk thread critcl tcllib; do cp /build/$name/license.terms $payload/licenses/$name; done
 cp /build/portaudio/LICENSE.txt $payload/licenses/portaudio
 for name in talkie jbr.tcl; do cp /build/$name/LICENSE $payload/licenses/$name; done

@@ -17,7 +17,18 @@ namespace eval ::models {
         return [file join $install models]
     }
 
-    proc path {model_dir name} { file join [root] $model_dir $name }
+    # A kit also has the models it ships with
+    proc roots {} {
+        variable install
+        list [root] {*}[expr {[info exists ::kit_id] ? [list [file join $install models]] : {}}]
+    }
+
+    proc path {model_dir name} {
+        foreach root [roots] {
+            if {[file exists [file join $root $model_dir $name]]} { return [file join $root $model_dir $name] }
+        }
+        file join [root] $model_dir $name
+    }
 
     variable hub https://huggingface.co
 

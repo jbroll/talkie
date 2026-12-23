@@ -82,5 +82,6 @@ In `src/sherpa/`:
 - **Run paths.** Each binding finds its libraries through `$ORIGIN`, as `DT_RPATH`. `DT_RUNPATH` does not apply to the loads OpenVINO's libraries make of each other. The kit sets no `LD_LIBRARY_PATH`, so programs it starts are not affected.
 - **Tk without libXss.** AlmaLinux 10 does not package it. Only `tk inactive` uses it.
 - **No libvulkan.** The Vulkan loader belongs with the system's graphics drivers. Without it `whisper-cpp` runs on the CPU.
+- **Parakeet 110M is included.** It is the smallest model that types nothing when nobody speaks, see [MODELS.md](../MODELS.md#small-models). A kit also looks for models in the user's data folder, and uses that copy when both have a model.
 - **No NPU compiler.** It is 150 MB, the NPU driver has its own, and its loader needs a newer glibc than 2.28.
 - **sherpa-onnx `no-tts`.** The other release contains espeak-ng, which is GPL.

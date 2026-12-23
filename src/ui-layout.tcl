@@ -331,8 +331,8 @@ proc config_model_menu_labels {} {
     set key [::engine::model_config_key $engine]
     if {$key eq ""} return
     set names [set ::[string map {modelfile model_files} $key]]
-    set dir [::models::path [::engine::get_property $engine model_dir] ""]
-    set rows [lmap name $names { list $name [model_size [file join $dir $name]] }]
+    set dir [::engine::get_property $engine model_dir]
+    set rows [lmap name $names { list $name [model_size [::models::path $dir $name]] }]
     foreach model [::models::downloadable $engine] {
         if {[dict get $model name] ni $names} { lappend rows [list [dict get $model name] [dict get $model size]] }
     }

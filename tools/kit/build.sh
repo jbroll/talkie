@@ -26,7 +26,7 @@ done < <(grep -v '^#' tools/kit/sources.txt)
 rm -rf $out
 mkdir -p $out
 echo "$revision" >$sources/version
-git ls-files -z src tools talkie.map LICENSE | tar -c --null -T - -f $sources/talkie.tar
+git ls-files -z src tools talkie.map LICENSE ':!src/pa/critcl' | tar -c --null -T - -f $sources/talkie.tar
 
 podman build -q -t talkie-kit-builder -f tools/kit/Containerfile tools/kit
 
@@ -52,5 +52,5 @@ podman run --rm --network=none \
     -v "$PWD/$whisper:/whisper.cpp:ro" \
     talkie-kit-builder bash /kit/build-in-container.sh
 mv $out/talkie "$kit"
-[ "$(stat -c %s "$kit")" -le 90000000 ] || { echo "$kit is over 90 MB" >&2; exit 1; }
+[ "$(stat -c %s "$kit")" -le 190000000 ] || { echo "$kit is over 190 MB" >&2; exit 1; }
 ls -lh "$kit"

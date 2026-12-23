@@ -9,7 +9,7 @@ The kit is one file, `talkie-<version>-x86_64`, with Talkie, its speech engines 
 - An X display.
 - A US keyboard layout. Talkie types the ASCII characters of a US keyboard. With another layout active, wrong characters appear.
 - The [libraries below](#libraries).
-- Disk space: 78 MB for the file, 231 MB unpacked, plus the models.
+- Disk space: 180 MB for the file and 363 MB unpacked, with one speech model. More models are optional.
 - To download models: `curl` or `wget`, and `sha256sum`.
 
 ## Libraries
@@ -37,13 +37,13 @@ chmod +x talkie-*-x86_64
 
 The first start unpacks to `~/.cache/talkie/`, which must allow programs to run (not mounted `noexec`). Only one Talkie runs at a time; starting a second one raises the first one's window.
 
-A new installation uses `whisper-ov` on the CPU with Whisper base (`whisper-base.en-int8-ov`, 85 MB). The window offers that model with a download icon to click.
+The kit contains the speech model Parakeet 110M and uses it on the CPU, so a new installation needs no download.
 
 To start and stop dictation from a key binding, bind a key to `talkie-<version>-x86_64 toggle`.
 
 ## Models
 
-Talkie downloads 18 models itself: five for `whisper-ov`, eight for `whisper-cpp` and five for `sherpa-onnx`. Config lists those of the engine chosen under Speech Engine, and marks the ones that are not installed with a download icon. [MODELS.md](../MODELS.md#downloads) lists them.
+Talkie can also download 18 models: five for `whisper-ov`, eight for `whisper-cpp` and five for `sherpa-onnx`. Config lists those of the engine chosen under Speech Engine, and marks the ones that are not installed with a download icon. [MODELS.md](../MODELS.md#downloads) lists them.
 
 Downloaded models go to `~/.local/share/talkie/models/` (`$XDG_DATA_HOME/talkie/models/`). Put other models in the same folder, in a subfolder named for the engine: `vosk/`, `sherpa-onnx/`, `whisper-ov/` or `whisper-cpp/`. `TALKIE_MODELS` names a different folder.
 
@@ -95,7 +95,7 @@ Only `whisper-cpp` uses a graphics card. It needs the Vulkan loader and the card
 Then, in Config:
 
 1. Set Speech Engine to `whisper-cpp`.
-2. Choose a model. The first one needs a download.
+2. Choose a model. An icon marks the ones that need a download.
 3. Choose the card under Device. A card without a driver is not listed.
 
 ## Intel NPU

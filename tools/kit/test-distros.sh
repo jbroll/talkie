@@ -113,7 +113,8 @@ run_system() {
     ! grep -q '^microphones: cannot list' "$out" || failed+=("--check cannot list microphones")
     grep -q '^@transcribe-exit 0$' "$out" || failed+=("transcription failed")
     grep '^@text ' "$out" | cmp -s - "$logs/expected" || failed+=("text differs from the checkout's")
-    grep -q '^ERROR: whisper-ov model whisper-base.en-int8-ov is not installed$' "$out" || failed+=("no offer of the default model")
+    # The start looks for the model first, so this message means that it is there
+    grep -q "^ERROR: Microphone 'default' was not found" "$out" || failed+=("the start did not reach the microphone")
     grep -q '^ERROR: Talkie cannot type: .*/dev/uinput' "$out" || failed+=("no message about /dev/uinput")
     ! grep -q '^@fail ' "$out" || failed+=("$(grep '^@fail ' "$out" | cut -c7- | paste -sd';')")
     ! grep -q TRAPPED "$out" || failed+=("loaded a broken package")
@@ -139,8 +140,7 @@ if [ $# != 0 ]; then
 fi
 
 mounts=()
-for model in whisper-ov/whisper-base.en-int8-ov whisper-cpp/ggml-base.en.bin vosk/vosk-model-en-us-0.22-lgraph \
-    sherpa-onnx/sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8; do
+for model in whisper-ov/whisper-base.en-int8-ov whisper-cpp/ggml-base.en.bin vosk/vosk-model-en-us-0.22-lgraph; do
     real=$(realpath -e "$repo/models/$model") || exit 2
     mounts+=(-v "$real:/models/$model:ro")
 done

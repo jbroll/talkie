@@ -18,6 +18,8 @@ vosk         0.3.45   https://github.com/alphacep/vosk-api/releases/download/v0.
 vosk_api.h   0.3.45   https://raw.githubusercontent.com/alphacep/vosk-api/cf2560c9f8a49d3d366b433fdabd78c518231bec/src/vosk_api.h  4c96a346cb233c0dd2f9e84aa0d1e54bad05d738e14545f0f0227a1ee94f4261
 # no-tts: the other build contains espeak-ng, which is GPL
 sherpa-onnx  1.13.4   https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.4/sherpa-onnx-v1.13.4-linux-x64-shared-no-tts.tar.bz2  e61f550ab6fe44a0c00f862df7e0985d95ca0fc1883688337ae4816378bd2727
+# The default model, which the kit contains
+parakeet-110m  2025-07-08  https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8.tar.bz2  17f945007b52ccd8b7200ffc7c5652e9e8e961dfdf479cefcabd06cf5703630b
 whisper.cpp  1.9.6    https://github.com/ggml-org/whisper.cpp/archive/96ec4d9823e9d0211944172da35f9f29134af990.tar.gz  4d46e659151f31535b3947e322a58b0c604d3cbe93dfb284294e989a19d25ad7
 # shaderc and the three repositories its DEPS file names, to build glslc
 shaderc         2026.5       https://github.com/google/shaderc/archive/a990be083b48bd2357fe0c2db553ca92ac125494.tar.gz           bd9da3e86f6b36d3ad38daf8571066324fb424e112bf24de137617b0688992cd
@@ -35,6 +37,7 @@ licenses/clapack      3.2.1       https://raw.githubusercontent.com/alphacep/cla
 licenses/sherpa-onnx  1.13.4      https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/142807252687d81b40d6315f23470a1512a00de3/LICENSE  cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
 licenses/onnxruntime  1.27.0      https://raw.githubusercontent.com/microsoft/onnxruntime/8f0278c77bf44b0cc83c098c6c722b92a36ac4b5/LICENSE  2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c
 licenses/onnxruntime-third-party  1.27.0  https://raw.githubusercontent.com/microsoft/onnxruntime/8f0278c77bf44b0cc83c098c6c722b92a36ac4b5/ThirdPartyNotices.txt  0e07b95f3a8d6230037707c5c4a2b554d12c4cb67369669ac255635528ffcee2
+licenses/parakeet-110m  4.0  https://creativecommons.org/licenses/by/4.0/legalcode.txt  9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411
 licenses/silero-vad   446da2ad95  https://raw.githubusercontent.com/snakers4/silero-vad/446da2ad95fc90d67a3b12e12ea3f5410b9b3ec4/LICENSE  2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b
 # Code inside libsherpa-onnx-c-api, at the versions its cmake files name
 licenses/kaldi-native-fbank     1.22.3      https://raw.githubusercontent.com/csukuangfj/kaldi-native-fbank/b09e686fe2084732ddd30d1ef80acfc0f13eaf01/LICENSE  cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30

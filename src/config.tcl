@@ -68,7 +68,7 @@ proc config_defaults {} {
         vad_end_threshold          0.35
         vad_storm_seconds          30
         phrases                    {}
-    } {*}[expr {[info exists ::kit_id] ? {speech_engine whisper-ov vad_engine silero} : {}}] \
+    } {*}[expr {[info exists ::kit_id] ? {vad_engine silero} : {}}] \
         ov_cache_dir [file join $cache_root talkie ov]]
 }
 
@@ -103,7 +103,7 @@ proc sort_by_family {rows} {
 proc config_refresh_models {} {
     # Refresh model lists for every registered engine (dynamic: new
     # registry entries and new models/<dir>/<model> dirs appear automatically).
-    set root [::models::root]
+    set roots [::models::roots]
     if {[info commands ::engine::list_engines] ne ""} {
         set ::speech_engines [::engine::list_engines]
     }
@@ -123,11 +123,10 @@ proc config_refresh_models {} {
         }
         if {$mdir eq "" || $cfg eq ""} continue
         set var [string map {modelfile model_files} $cfg]
-        set dir [file join $root $mdir]
         # whisper.cpp models are single files; every other engine's is a directory.
         set match [expr {$mdir eq "whisper-cpp" ? {-type f *.bin} : {-type d *}}]
-        set names [glob -nocomplain -directory $dir -tails {*}$match]
-        set ::$var [lsort [lsearch -all -inline -not -glob $names *.part]]
+        set names [concat {*}[lmap root $roots { glob -nocomplain -directory [file join $root $mdir] -tails {*}$match }]]
+        set ::$var [lsort -unique [lsearch -all -inline -not -glob $names *.part]]
     }
     # Back-compat shims for older tests/dialogs
     if {![info exists ::vosk_model_files]} { set ::vosk_model_files {} }

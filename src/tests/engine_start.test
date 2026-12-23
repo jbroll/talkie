@@ -180,7 +180,7 @@ test display-errors "only Tk's own words for a missing display are reported as o
 } -result {{exit 1} {exit 1} {couldn't load file "/home/display/libtk.so": no such file}}
 
 foreach {name setup result} {
-    kit-first-start      {set ::kit_id test} {whisper-ov silero}
+    kit-first-start      {set ::kit_id test} {sherpa-onnx silero}
     checkout-first-start {}                  {sherpa-onnx threshold}
 } {
     test $name "the defaults with no settings file, in the order talkie.tcl loads them" -constraints tk -body {

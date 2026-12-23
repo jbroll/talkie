@@ -18,13 +18,13 @@ package require ov
 ov::load_model -path $root/models/vad/silero_vad_16k.xml -device CPU
 
 set chunk [expr {$rate / 2 * 2}]
-foreach {engine model} {
-    whisper-ov   whisper-ov/whisper-base.en-int8-ov
-    whisper-cpp  whisper-cpp/ggml-base.en.bin
-    vosk         vosk/vosk-model-en-us-0.22-lgraph
-    sherpa-onnx  sherpa-onnx/sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8
-} {
-    set recognizer [stt::create $engine $models/$model $rate]
+# The kit contains the last one
+foreach {engine model} [list \
+    whisper-ov   $models/whisper-ov/whisper-base.en-int8-ov \
+    whisper-cpp  $models/whisper-cpp/ggml-base.en.bin \
+    vosk         $models/vosk/vosk-model-en-us-0.22-lgraph \
+    sherpa-onnx  $root/models/sherpa-onnx/sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8] {
+    set recognizer [stt::create $engine $model $rate]
     for {set i 0} {$i < [string length $pcm]} {incr i $chunk} {
         stt::process $recognizer [string range $pcm $i [expr {$i + $chunk - 1}]]
     }

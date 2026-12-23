@@ -23,7 +23,7 @@ namespace eval ::download {
     proc run {engine model done} {
         variable part
         variable active [dict get $model name]
-        set dir [::models::path [::engine::get_property $engine model_dir] ""]
+        set dir [file join [::models::root] [::engine::get_property $engine model_dir]]
         set target [file join $dir $active]
         set part $target.part
         try {
