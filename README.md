@@ -410,7 +410,7 @@ The label shows `(not raised)`. The installed TkX is older than this Talkie and 
 
 ## License
 
-MIT
+[MIT](LICENSE)
 
 ## Author
 
