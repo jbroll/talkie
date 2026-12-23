@@ -5,8 +5,8 @@ cd "$(dirname "$(realpath "$0")")/../.."
 
 sources=build/sources
 out=build/kit
-version=$(git describe --always --dirty)
-kit=build/talkie-$version-x86_64
+revision=$(git describe --always --dirty)
+kit=build/talkie-$revision-x86_64
 mkdir -p $sources/licenses
 
 matches() { [ -f "$1" ] && echo "$2  $1" | sha256sum --check --status; }
@@ -25,7 +25,7 @@ done < <(grep -v '^#' tools/kit/sources.txt)
 
 rm -rf $out
 mkdir -p $out
-echo "$version" >$sources/version
+echo "$revision" >$sources/version
 git ls-files -z src tools talkie.map LICENSE | tar -c --null -T - -f $sources/talkie.tar
 
 podman build -q -t talkie-kit-builder -f tools/kit/Containerfile tools/kit

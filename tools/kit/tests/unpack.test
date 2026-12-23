@@ -224,6 +224,15 @@ test noexec-cache "a cache mounted noexec is named, exit 1" -constraints noexecM
     regexp "Talkie cannot run from [file join $cache talkie]: .*noexec.*\ncode 1$" $out
 } -result 1
 
+test version "the kit last built prints the version in its file name, and its id" -body {
+    set kits [glob [file join [file dirname $built] talkie-*-x86_64]]
+    set kit [lindex [lsort -command {apply {{a b} {expr {[file mtime $a] - [file mtime $b]}}}} $kits] end]
+    regexp {^talkie-(.*)-x86_64$} [file tail $kit] -> version
+    set cache [fresh_cache]
+    set out [exec env HOME=$cache XDG_CACHE_HOME=$cache unshare -rn timeout 60 $kit --version 2>/dev/null]
+    expr {$out eq "$version [string range [lindex [folders $cache] 0] 4 end]" ? "same" : "$out, not $version"}
+} -result same
+
 file delete -force $work
 set failed $::tcltest::numTests(Failed)
 cleanupTests
