@@ -613,20 +613,6 @@ static int OvLoadModelCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *
         return SetOVErrorCtx(interp, "Failed to read model", model_path, device_name, status);
     }
 
-    /* Compile model for target device - NPU needs special config */
-    if (strcmp(device_name, "NPU") == 0) {
-        /* Set NPU compiler type to PLUGIN before compiling */
-        status = ov_core_set_property(g_core, device_name,
-                                      "NPU_COMPILER_TYPE", "PLUGIN");
-        if (status != OK) {
-            ov_model_free(ctx->model);
-            ckfree(ctx->model_path);
-            ckfree(ctx->device_name);
-            ckfree((char*)ctx);
-            release_core();
-            return SetOVErrorCtx(interp, "Failed to set NPU compiler type", model_path, device_name, status);
-        }
-    }
     status = ov_core_compile_model(g_core, ctx->model, device_name, 0,
                                    &ctx->compiled_model);
     if (status != OK) {
