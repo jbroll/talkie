@@ -1,0 +1,48 @@
+#!/usr/bin/env tclsh
+package require tcltest
+namespace import ::tcltest::*
+
+source [file join [file dirname [file normalize [info script]]] .. appearance.tcl]
+
+set savedDesktop [expr {[info exists ::env(XDG_CURRENT_DESKTOP)] ? [list $::env(XDG_CURRENT_DESKTOP)] : {}}]
+
+# replies: pairs of a pattern for the command line and what it prints
+proc ask {desktop replies} {
+    set ::env(XDG_CURRENT_DESKTOP) $desktop
+    set ::replies $replies
+    ::appearance::mode
+}
+rename ::appearance::run ::appearance::real_run
+proc ::appearance::run {args} {
+    foreach {pattern reply} $::replies {
+        if {[string match $pattern $args]} { return $reply }
+    }
+    return ""
+}
+
+foreach {name desktop replies expected} {
+    portal-dark         KDE   {gdbus* "(<<uint32 1>>,)"}                                         dark
+    portal-light        GNOME {gdbus* "(<<uint32 2>>,)" gsettings* 'prefer-dark'}                light
+    portal-dbus-send    KDE   {dbus-send* "   variant       variant          uint32 1"}          dark
+    portal-no-choice    XFCE  {gdbus* "(<<uint32 0>>,)" xfconf-query* Adwaita-dark}              dark
+    xfce-dark           XFCE  {xfconf-query* Adwaita-dark}                                       dark
+    xfce-ignores-gnome  XFCE  {xfconf-query* Greybird gsettings* 'prefer-dark'}                  light
+    gnome-dark          ubuntu:GNOME {*color-scheme 'prefer-dark'}                               dark
+    gnome-old-theme     GNOME {*color-scheme 'default' *gtk-theme 'Yaru-dark'}                   dark
+    gnome-default       GNOME {*color-scheme 'default' *gtk-theme 'Adwaita'}                     light
+    nothing-answers     ""    {}                                                                 light
+} {
+    test $name "the desktop's setting is $expected" -body { ask $desktop $replies } -result $expected
+}
+
+test missing-program "a program that is not installed gives no answer" -body {
+    ::appearance::real_run no-such-program-here
+} -result ""
+
+test failing-program "a program that fails gives no answer" -body {
+    ::appearance::real_run sh -c "echo dark; exit 1"
+} -result ""
+
+unset -nocomplain ::env(XDG_CURRENT_DESKTOP)
+if {$savedDesktop ne ""} { set ::env(XDG_CURRENT_DESKTOP) [lindex $savedDesktop 0] }
+cleanupTests
