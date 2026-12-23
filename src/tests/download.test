@@ -1,0 +1,164 @@
+#!/usr/bin/env tclsh
+# download.test - models are fetched from a local server, checked, and named only when complete
+
+package require tcltest
+namespace import ::tcltest::*
+
+set here [file dirname [file normalize [info script]]]
+lappend auto_path [file join $::env(HOME) .local lib tcllib2.0] [file join $here mocks thread]
+::tcl::tm::path add [file join $::env(HOME) lib tcl8 site-tcl]
+package require jbr::unix
+package require json
+package require Thread
+source [file join $here .. engine.tcl]
+source [file join $here .. config.tcl]
+source [file join $here .. download.tcl]
+source [file join $here model_server.tcl]
+::model_server::serve
+
+namespace eval ::audio {
+    proc display_partial {text} { lappend ::partials $text }
+    proc display_error {message} { lappend ::errors $message }
+}
+
+set root [makeDirectory download-models]
+set ::env(TALKIE_MODELS) $root
+set saved_path $::env(PATH)
+
+proc fresh {{mode ok}} {
+    file delete -force {*}[glob -nocomplain -directory $::root *]
+    set ::env(PATH) $::saved_path
+    set ::download::stall 30
+    set ::model_server::mode $mode
+    set ::model_server::requests 0
+    set ::partials {}
+    set ::errors {}
+    set ::done 0
+}
+proc fetch {engine name} {
+    ::download::start $engine $name {incr ::done}
+    ::model_server::await {$::download::active eq ""}
+    update
+}
+proc on_disk {{dir ""}} {
+    lsort [concat {*}[lmap f [glob -nocomplain -directory [file join $::root $dir] -tails *] {
+        set path [file join $dir $f]
+        expr {[file isdirectory [file join $::root $path]] ? [on_disk $path] : [list $path]}
+    }]]
+}
+# A folder with only these programs in it, to use as PATH
+proc only {args} {
+    set dir [makeDirectory download-path]
+    file delete -force {*}[glob -nocomplain -directory $dir *]
+    unset -nocomplain ::auto_execs
+    foreach name $args { file link -symbolic [file join $dir $name] [lindex [auto_execok $name] 0] }
+    set ::env(PATH) $dir
+}
+
+test file-model "a one-file model is saved under its own name, through a redirect" -setup {fresh redirect} -body {
+    fetch whisper-cpp tiny.bin
+    list [on_disk] [readFile [file join $root whisper-cpp tiny.bin]] $done $errors [lindex $partials 0] [lindex $partials end]
+} -result {whisper-cpp/tiny.bin {file weights} 1 {} {Downloading tiny.bin, 0 of 0 MB} {}}
+
+test folder-model "a folder model gets every file, and nothing left by an earlier try" -setup {
+    fresh
+    file mkdir [file join $root whisper-ov folder.part]
+    writeFile [file join $root whisper-ov folder.part stale] old
+} -body {
+    fetch whisper-ov folder
+    list [on_disk] $done $errors
+} -result {{whisper-ov/folder/config.json whisper-ov/folder/weights.bin} 1 {}}
+
+test wrong-checksum "a file with another checksum is removed, and choosing the model again retries" -setup {fresh corrupt} -body {
+    fetch whisper-ov folder
+    set first [list [on_disk] $done $errors]
+    set ::model_server::mode ok
+    fetch whisper-ov folder
+    list {*}$first [llength [on_disk]] $done
+} -match glob -result {{} 0 {{*folder*http://127.0.0.1:*/owner/folder/resolve/rev1/config.json*checksum*}} 2 1}
+
+test wrong-size "a file with another size is an error" -setup {
+    fresh
+    set saved $::models::downloads
+    set ::models::downloads [string map {{tiny.bin 12} {tiny.bin 13}} $saved]
+} -cleanup {set ::models::downloads $saved} -body {
+    fetch whisper-cpp tiny.bin
+    list [on_disk] $done $errors
+} -match glob -result {{} 0 {{*tiny.bin*12 bytes*13*}}}
+
+test http-404 "an HTTP error gives the URL and the reason" -setup {fresh missing} -body {
+    fetch whisper-cpp tiny.bin
+    list [on_disk] $done $errors
+} -match glob -result {{} 0 {{*http://127.0.0.1:*/owner/file/resolve/rev2/tiny.bin*404*}}}
+
+test stalled "a server that stops sending is an error" -setup {
+    fresh stall
+    set ::download::stall 1
+} -body {
+    fetch whisper-cpp tiny.bin
+    list [on_disk] $done [llength $errors]
+} -result {{} 0 1}
+
+test cancelled "cancelling stops the program and removes the partial files" -setup {fresh stall} -body {
+    ::download::start whisper-ov folder {incr ::done}
+    ::model_server::await {[file exists [file join $::root whisper-ov folder.part config.json]]}
+    set pid [pid $::download::pipe]
+    ::download::cancel
+    update
+    list [file exists /proc/$pid] [on_disk] [glob -nocomplain -directory [file join $root whisper-ov] *] \
+        $done $errors $::download::active [lindex $partials end]
+} -result {0 {} {} 0 {} {} {}}
+
+test one-at-a-time "a second download is refused, and the first goes on" -setup {fresh} -body {
+    ::download::start whisper-ov folder {incr ::done}
+    ::download::start whisper-cpp tiny.bin {incr ::done}
+    ::model_server::await {$::download::active eq ""}
+    update
+    list [on_disk] $done $errors
+} -match glob -result {{whisper-ov/folder/config.json whisper-ov/folder/weights.bin} 1 {*folder*}}
+
+test no-downloader "without curl and wget the message says what to fetch and where to put it" -setup {
+    fresh
+    only
+} -body {
+    fetch whisper-cpp tiny.bin
+    fetch whisper-ov folder
+    list [on_disk] $done $::model_server::requests \
+        [string match "*curl*wget*$::models::hub/owner/file/resolve/rev2/tiny.bin*[file join $root whisper-cpp]" [lindex $errors 0]] \
+        [string match "*curl*wget*$::models::hub/owner/folder/tree/rev1*[file join $root whisper-ov folder]" [lindex $errors 1]]
+} -cleanup {set ::env(PATH) $saved_path} -result {{} 0 0 1 1}
+
+test wget-only "wget is used when there is no curl, with the same errors" -setup {
+    fresh redirect
+    only wget sha256sum kill
+} -body {
+    fetch whisper-ov folder
+    set found [on_disk]
+    set ::model_server::mode missing
+    fetch whisper-cpp tiny.bin
+    list $found $done $errors
+} -cleanup {set ::env(PATH) $saved_path} -match glob \
+    -result {{whisper-ov/folder/config.json whisper-ov/folder/weights.bin} 1 {{*http://127.0.0.1:*/tiny.bin*404*}}}
+
+test wget-stalled "wget gives up on a server that stops sending" -setup {
+    fresh stall
+    only wget sha256sum kill
+    set ::download::stall 1
+} -body {
+    fetch whisper-cpp tiny.bin
+    list [on_disk] $done [llength $errors]
+} -cleanup {set ::env(PATH) $saved_path} -result {{} 0 1}
+
+test partial-not-listed "an unfinished model is not an installed one" -setup {
+    fresh
+    foreach dir {whisper-ov/folder.part whisper-ov/whole whisper-cpp} { file mkdir [file join $root $dir] }
+    writeFile [file join $root whisper-cpp tiny.bin.part] x
+    set ::config(speech_engine) whisper-ov
+} -body {
+    config_refresh_models
+    list $::whisperov_model_files $::whispercpp_model_files
+} -result {whole {}}
+
+fresh
+removeDirectory download-models
+cleanupTests

@@ -92,6 +92,7 @@ set ::vad_storm 0
 set ::vad_meter "Thr: 25.00"
 
 proc quit {} {
+    try { ::download::cancel } on error message { puts stderr "Cannot stop the download: $message" }
     try { ::output::cleanup } on error message {}
     try { ::engine::cleanup } on error message {}
     try { pa::terminate } on error message {}

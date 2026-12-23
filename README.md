@@ -47,7 +47,8 @@ src/
 ├── finalization.tcl    # engine::should_finalize (self-endpoint vs partial-stability)
 ├── input_device.tcl    # Finds the configured microphone among PortAudio devices
 ├── audio.tcl           # Result display, transcription state, device enumeration
-├── models.tcl          # Where models are on disk
+├── models.tcl          # Where models are on disk, and the list of ones to download
+├── download.tcl        # Fetches a model with curl or wget and checks it
 ├── commands.tcl        # Command line and self-check
 ├── worker.tcl          # Reusable worker thread abstraction
 ├── output.tcl          # Post-processing (filters, textproc) + uinput typing
@@ -148,7 +149,7 @@ Whisper writes text for noise. The binding drops labels such as `[BLANK_AUDIO]` 
 
 ### Engine and model selection
 
-Selection is engine-first: Settings → Speech Engine picks the engine, and the Model dropdown lists only that engine's directories (`models/vosk`, `models/sherpa-onnx`, `models/whisper-ov`) or, for `whisper-cpp`, the `.bin` files in `models/whisper-cpp`. The model must match the engine's expected layout — a sherpa model under `models/whisper-ov/` will not load, and vice versa. A missing or unloadable model is shown as an error in the window, and another engine can be picked in Settings.
+Selection is engine-first: Settings → Speech Engine picks the engine, and the Model dropdown lists only that engine's directories (`models/vosk`, `models/sherpa-onnx`, `models/whisper-ov`) or, for `whisper-cpp`, the `.bin` files in `models/whisper-cpp`. The model must match the engine's expected layout — a sherpa model under `models/whisper-ov/` will not load, and vice versa. A missing or unloadable model is shown as an error in the window, and another engine can be picked in Settings. A missing model that Talkie can [download](#speech-engine-models) is offered with a Download button instead.
 
 Within `sherpa-onnx`, behavior is model-driven: the engine inspects the directory and dispatches per the table above (streaming models self-endpoint with live partials; offline models finalize on VAD-silence or partial-stability). `whisper-ov` accepts OpenVINO IR Whisper directories (detected by `openvino_encoder_model.xml`); other GenAI model types are not supported by its binding.
 
@@ -182,6 +183,19 @@ Place under the `models/` directory, or set `TALKIE_MODELS` to another folder la
 - **sherpa-onnx**: `models/sherpa-onnx/<any supported model>` — all sherpa models (streaming, Parakeet, Moonshine, Whisper, SenseVoice, Canary) live here and appear together in the Model dropdown; the engine auto-detects the kind. See [MODELS.md](MODELS.md).
 - **whisper-cpp**: `models/whisper-cpp/<model>.bin`
 
+Talkie can download these itself:
+
+| Engine | Model | Size |
+|---|---|---|
+| `whisper-ov` | `whisper-base.en-int8-ov` | 85 MB |
+| `whisper-ov` | `whisper-tiny.en-int8-ov` | 49 MB |
+| `whisper-cpp` | `ggml-parakeet-tdt-0.6b-v3-q8_0.bin` | 669 MB |
+| `whisper-cpp` | `ggml-base.en.bin` | 148 MB |
+
+Settings lists them after the installed models, marked `(download, 85 MB)`. Choosing one downloads it, shows the progress in the partial-text line, and then loads it. If the model in the settings is missing and is one of these, the window offers it with a Download button. Nothing is downloaded before you click. Cancel or Quit stops a download and removes its files.
+
+Downloads need `curl`, or `wget` when there is no `curl`, and `sha256sum`. The files come from Hugging Face, from fixed versions listed in `src/models.tcl` with their SHA-256. A model appears under its own name only when every file matches; before that it is `<name>.part`. A failed download shows the address and the reason, and choosing the model again retries. The models go to the folder given by `TALKIE_MODELS`, else to `models/` in a checkout, or `~/.local/share/talkie/models/` (`$XDG_DATA_HOME/talkie/models/`) for a kit.
+
 ### Data Files
 - `talkie.map` — voice command macro definitions
 
@@ -214,7 +228,7 @@ sudo usermod -a -G input $USER                              # then log out/in
 ```
 
 ### 4. Download Speech Models
-See [MODELS.md](MODELS.md). Example (a fast, high-quality English offline model):
+Settings can [download](#speech-engine-models) four models for `whisper-ov` and `whisper-cpp`. For the others see [MODELS.md](MODELS.md). Example (a fast, high-quality English offline model):
 ```bash
 tools/install-parakeet-model.sh   # Parakeet TDT 0.6B into models/sherpa-onnx/
 ```

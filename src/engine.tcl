@@ -705,12 +705,16 @@ namespace eval ::engine {
         }
     }
 
-    proc fail {message} {
+    proc stay_idle {message} {
         puts stderr "ERROR: $message"
         set ::transcribing 0
         state_save 0
-        ::audio::display_error $message
         return false
+    }
+
+    proc fail {message} {
+        ::audio::display_error $message
+        stay_idle $message
     }
 
     proc running {} {
@@ -720,6 +724,7 @@ namespace eval ::engine {
 
     # 1 while a model loads; the status label shows it
     set ::engine_loading 0
+    set ::missing_model {}   ;# engine and name of a missing model that the window offers to download
     variable listen 0        ;# start listening once the model is ready
     variable reload 0        ;# the settings changed during a load
     variable load_timer ""
@@ -771,6 +776,7 @@ namespace eval ::engine {
             listen_when_ready $resume
             return true
         }
+        set ::missing_model {}
         set engine_name $::config(speech_engine)
         set cfg_key [model_config_key $engine_name]
         if {![is_registered $engine_name] || $cfg_key eq "" || ![info exists ::config($cfg_key)]} {
@@ -779,6 +785,10 @@ namespace eval ::engine {
         set engine_type [get_property $engine_name type]
         set model_path [get_model_path $::config($cfg_key)]
         if {$model_path eq "" || ![file exists $model_path]} {
+            if {[::models::download $engine_name $::config($cfg_key)] ne ""} {
+                set ::missing_model [list $engine_name $::config($cfg_key)]
+                return [stay_idle "$engine_name model $::config($cfg_key) is not installed"]
+            }
             return [fail "$engine_name model not found: $model_path"]
         }
 

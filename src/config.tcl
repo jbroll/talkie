@@ -123,7 +123,8 @@ proc config_refresh_models {} {
         set dir [file join $root $mdir]
         # whisper.cpp models are single files; every other engine's is a directory.
         set match [expr {$mdir eq "whisper-cpp" ? {-type f *.bin} : {-type d *}}]
-        set names [lmap item [glob -nocomplain -directory $dir {*}$match] {file tail $item}]
+        set names [lsearch -all -inline -not -glob \
+            [glob -nocomplain -directory $dir -tails {*}$match] *.part]
         if {$mdir eq "whisper-ov"} {
             set names [sort_by_dir_size $dir $names]
             set ::whisperov_model_labels [lmap n $names {

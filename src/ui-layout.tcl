@@ -5,6 +5,7 @@ package require jbr::layout
 package require jbr::layoutoption
 package require jbr::layoutdialog
 package require jbr::layoutoptmenu
+source [file join [file dirname [file normalize [info script]]] download.tcl]
 
 proc bgerror { args } {
     print {*}$args
@@ -109,6 +110,11 @@ update_run_state
 trace add variable ::transcribing write update_run_state
 trace add variable ::engine_loading write update_run_state
 
+# The row that offers a missing model, or shows the download that is running
+if {![info exists ::missing_model]} { set ::missing_model {} }
+set ::offer_text ""
+set ::offer_button ""
+
 set TranscribingButtonLabel { Start "Stop " }
 
 # Speech detection indicator
@@ -149,8 +155,51 @@ grid [row .w -sticky news {
     ! Config -command config
     ! Quit -command quit                              &
     text ::final   -width 60 -height 10 - - - - - - - &
-    text ::partial -width 60 -height  2 - - - - - - -
+    text ::partial -width 60 -height  2 - - - - - - - &
+    row .offer { @ "" -text :offer_text  ! "" -text :offer_button -command offer_click } - - - - - - -
  }] -sticky news
+
+proc show_offer {args} {
+    lassign $::missing_model engine name
+    if {$::download::active ne ""} {
+        set ::offer_text "Downloading $::download::active"
+        set ::offer_button Cancel
+    } elseif {$name ne ""} {
+        set size [::models::megabytes [dict get [::models::download $engine $name] size]]
+        set ::offer_text "$name is not installed. Size: $size"
+        set ::offer_button Download
+    } else {
+        grid remove .w.offer
+        return
+    }
+    grid .w.offer
+}
+show_offer
+trace add variable ::missing_model write show_offer
+trace add variable ::download::active write show_offer
+
+proc offer_click {} {
+    if {$::download::active ne ""} { ::download::cancel } else { download_model {*}$::missing_model }
+}
+
+proc download_model {engine name} {
+    ::download::start $engine $name [list download_finished $engine $name [selected_model $engine]]
+}
+
+proc selected_model {engine} {
+    list $::config(speech_engine) $::config([::engine::model_config_key $engine])
+}
+
+# Loads the model through the setting's trace, unless another was chosen meanwhile
+proc download_finished {engine name selected} {
+    config_refresh_models
+    config_model_menu_labels
+    if {[selected_model $engine] eq $selected} {
+        set ::config([::engine::model_config_key $engine]) $name
+    } else {
+        ::audio::display_partial "$name is downloaded. Choose it in Settings"
+    }
+}
 
 # Build config dialog spec based on current engine
 proc build_config_spec {} {
@@ -288,8 +337,6 @@ proc config_dialog_refresh {args} {
     }
 }
 
-# Show "name (size)" in the whisper-ov Model menu while keeping the saved
-# value a plain dir name: optmenu supports distinct -label/-value entries.
 proc config_model_menubuttons {w} {
     set out {}
     foreach c [winfo children $w] {
@@ -299,11 +346,23 @@ proc config_model_menubuttons {w} {
     return $out
 }
 
+# Lists the engine's installed models, whisper-ov's with their sizes, then the
+# ones to download. The saved setting stays a plain name.
 proc config_model_menu_labels {} {
-    if {![winfo exists .dlg] || ![info exists ::whisperov_model_labels]} return
+    if {![winfo exists .dlg]} return
+    set engine $::config(speech_engine)
+    set key [::engine::model_config_key $engine]
+    if {$key eq ""} return
+    set names [set ::[string map {modelfile model_files} $key]]
+    set labels [expr {$engine eq "whisper-ov" ? $::whisperov_model_labels : $names}]
     foreach w [config_model_menubuttons .dlg] {
-        if {[info exists ::${w}(varName)] && [set ::${w}(varName)] eq "config(whisperov_modelfile)"} {
-            optmenu:list $w $::whisperov_model_labels $::whisperov_model_files
+        if {[set ::${w}(varName)] ne "config($key)"} continue
+        set menu [optmenu:list $w $labels $names]
+        foreach model [::models::downloadable $engine] {
+            set name [dict get $model name]
+            if {$name in $names} continue
+            $menu add command -label "$name (download, [::models::megabytes [dict get $model size]])" \
+                -command [list download_model $engine $name]
         }
     }
 }

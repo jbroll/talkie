@@ -65,4 +65,23 @@ test silero-ignores-root "Silero stays with the installation" -setup {
     ::models::silero
 } -result [file join $repo models vad silero_vad_16k.xml]
 
+test download-list "the four models, with their sizes and pinned addresses" -body {
+    set bad 0
+    set models [lmap engine {whisper-ov whisper-cpp vosk} { lmap model [::models::downloadable $engine] {
+        foreach file [dict get $model files] {
+            if {![regexp {^https://huggingface\.co/[^/]+/[^/]+/resolve/[0-9a-f]{40}/[^/]+$} [dict get $file url]]
+                || ![regexp {^[0-9a-f]{64}$} [dict get $file sha256]]
+                || ![string match [dict get $model name]* [dict get $file path]]} { incr bad }
+        }
+        list [dict get $model name] [llength [dict get $model files]] [::models::megabytes [dict get $model size]]
+    }}]
+    list $models $bad
+} -result {{{{whisper-base.en-int8-ov 20 {85 MB}} {whisper-tiny.en-int8-ov 20 {49 MB}}} {{ggml-parakeet-tdt-0.6b-v3-q8_0.bin 1 {669 MB}} {ggml-base.en.bin 1 {148 MB}}} {}} 0}
+
+test download-paths "a folder's files are inside it, and a one-file model has its own name" -body {
+    list [dict get [lindex [dict get [::models::download whisper-ov whisper-tiny.en-int8-ov] files] 0] path] \
+        [dict get [lindex [dict get [::models::download whisper-cpp ggml-base.en.bin] files] 0] path] \
+        [::models::download whisper-cpp other.bin]
+} -result {whisper-tiny.en-int8-ov/README.md ggml-base.en.bin {}}
+
 cleanupTests
