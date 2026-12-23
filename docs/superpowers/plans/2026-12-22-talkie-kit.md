@@ -126,7 +126,23 @@
 - [ ] **Step 4:** Settings lists them after the installed models as `<name> (download, 84 MB)`. A missing configured model that is in the table shows its name, its size and a Download button. Tests: `settings-lists-downloads`, `missing-model-offers-download`, `missing-unknown-model-is-an-error`, `nothing-downloads-without-a-click`.
 - [ ] **Step 5:** Full suite exits 0. Commit `feat: download models from Settings`.
 
-### Task 6: Test on several systems and document
+### Task 6: About window
+
+**Files:**
+- Create: `src/about.tcl`, `src/tests/about.test`
+- Modify: `src/ui-layout.tcl` (button beside Config), `src/talkie.tcl`
+
+**Model:** `sonnet`
+
+**Interfaces:**
+- Consumes: `::kit_id`, the kit's `licenses/` folder, the version that `--version` prints (Task 4).
+- Produces: `::about::show`, `::about::components` → sorted list of `{name path}`.
+
+- [ ] **Step 1:** Write `about.test`: `components-checkout` (Talkie's `LICENSE` only), `components-kit` (every file under `licenses/`, folders flattened as `openvino/LICENSE`), `window-text` (version, address and copyright line as the spec gives them), `choosing-shows-license`, `link-opens-browser` (runs `xdg-open` with the address, stubbed), `no-xdg-open` (the address stays visible and can be selected and copied), `second-click-raises`.
+- [ ] **Step 2:** Implement with the jbr layout DSL as the Config dialog does.
+- [ ] **Step 3:** Full suite exits 0. README names the window. Commit `feat: About window`.
+
+### Task 7: Test on several systems and document
 
 **Files:**
 - Create: `tools/kit/test-distros.sh`, `docs/development.md`, `docs/install.md`
@@ -134,8 +150,23 @@
 
 **Model:** `sonnet`
 
-- [ ] **Step 1:** `test-distros.sh` runs the kit's `--check` and a transcription of the sample recording in AlmaLinux 8, Debian 12, Ubuntu 24.04, Fedora and Void containers, at most two at once, each with only the spec's system libraries installed. It prints one line per system and exits 1 if any fails.
-- [ ] **Step 2:** Run it. Expected: all five pass.
+- [ ] **Step 1:** `test-distros.sh` runs the kit's `--check` and a transcription of the sample recording in the containers the spec lists, at most three at once, each with only the spec's system libraries installed. It prints one line per system and exits 1 if any fails.
+- [ ] **Step 2:** Run it. Expected: all pass. Include one container with a broken `json` and `Thread` package on the default Tcl paths, which the kit must ignore, and check AlmaLinux 10, which has no libXss, by opening the window.
 - [ ] **Step 3:** On the laptop, transcribe on the NPU from the kit. On the NVIDIA machine (`ssh gpu`, folder `/data/john/talkie-bench.4V9l7B`), transcribe on both GPUs from the kit.
 - [ ] **Step 4:** Write `docs/install.md` (download, requirements, packages per distribution, `/dev/uinput`, Vulkan drivers) and `docs/development.md` (building the kit). README gets one short install section linking to them.
-- [ ] **Step 5:** Delete this plan and its spec in the final commit, with the design reasons that matter kept in `docs/development.md`. Commit `docs: install and build the kit`.
+- [ ] **Step 5:** Commit `docs: install and build the kit`.
+
+### Task 8: Web page
+
+**Repository:** `/home/john/src/rkroll.com`. Its `apps/site/index.html` has uncommitted changes by the user (a Camera Layout card). Work in a separate worktree from `HEAD` and leave that file's changes alone; the controller joins the two.
+
+**Files:**
+- Create: `apps/site/talkie/index.html`, `apps/site/assets/talkie-icon.svg`
+- Modify: `apps/site/index.html` (card, and the sentence saying every app needs a token), `docs/style-guide.md` (accent)
+
+**Model:** `sonnet`
+
+- [ ] **Step 1:** Write the page and card from `docs/style-guide.md`. Text comes from `docs/install.md`. The kit's size, version and SHA-256 come from the built file.
+- [ ] **Step 2:** Screenshots at 1280, 980, 680 and 600 px. The user sees them before anything is deployed. Deploying and uploading the kit wait for the user's word.
+
+After Task 8, the controller deletes this plan and its spec, keeping the design reasons that matter in `docs/development.md`, and lands.

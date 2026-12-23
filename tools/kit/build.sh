@@ -24,7 +24,7 @@ done < <(grep -v '^#' tools/kit/sources.txt)
 
 rm -rf $out
 mkdir -p $out
-git ls-files -z src tools talkie.map | tar -c --null -T - -f $sources/talkie.tar
+git ls-files -z src tools talkie.map LICENSE | tar -c --null -T - -f $sources/talkie.tar
 
 podman build -q -t talkie-kit-builder -f tools/kit/Containerfile tools/kit
 

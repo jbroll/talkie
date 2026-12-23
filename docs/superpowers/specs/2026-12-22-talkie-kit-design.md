@@ -19,7 +19,7 @@ has its own) and Intel GPU plugin (whisper.cpp covers GPUs through Vulkan),
 graphics and NPU drivers. No CUDA, Python or PyTorch.
 
 Non-goals: other processors than x86-64, musl systems, self-update, desktop menu
-entry, publishing the file.
+entry.
 
 ## Data model
 
@@ -55,6 +55,14 @@ SHA-256, and URLs pinned to a Hugging Face commit. First entries:
   partial folder. A line on the terminal says it is unpacking.
 - **Old versions.** After a successful start, other `kit-*` folders are removed
   unless a running process uses them.
+- **About.** An About button beside Config opens a window with the version, the
+  address `https://apps.rkroll.com/talkie/` as a link, `MIT License, Copyright (c)
+  2024-2026 John Roll`, and a list of the included components. Choosing one shows
+  its license text. In a checkout the version is `git describe` and the list has
+  Talkie's own license only.
+- **Web page.** `https://apps.rkroll.com/talkie/` holds the download, its size and
+  SHA-256, requirements and setup. A `Public` card on the apps index links to it.
+  Both follow `docs/style-guide.md` in the `rkroll.com` repository.
 - **Commands.** `state`, `start`, `stop`, `toggle` and `--help` work as in
   `talkie.sh`. `--version` prints the version and `<id>`. `--check` prints, one per
   line, whether each engine loads, and the devices, microphones and `/dev/uinput`
@@ -113,8 +121,9 @@ failure selects another engine, model, device or microphone.
 - two simultaneous first starts → both run
 - folder of a running kit is not removed
 - unwritable cache folder → message, exit 1
-- `--check` on a clean AlmaLinux 8, Debian 12, Ubuntu 24.04, Fedora and Void
-  container → every engine loads
+- `--check` on a clean AlmaLinux 8 to 10, Amazon Linux 2023, Arch, Debian 12
+  and 13, Fedora 43 and 44, openSUSE Leap 15.6 and 16.0 and Tumbleweed, Ubuntu
+  20.04 to 26.04, and Void container → every engine loads
 - same transcript from a sample recording in the kit and in the checkout
 - models root: checkout, kit, `$TALKIE_MODELS`
 - download: success, wrong checksum, HTTP 404, interrupted, no `curl` or `wget`

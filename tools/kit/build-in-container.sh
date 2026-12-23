@@ -106,6 +106,7 @@ cp /sources/silero_vad_16k.* $payload/models/vad
 cp -r /sources/licenses $payload
 for name in tcl tk thread critcl tcllib; do cp /build/$name/license.terms $payload/licenses/$name; done
 cp /build/portaudio/LICENSE.txt $payload/licenses/portaudio
+for name in talkie jbr.tcl; do cp /build/$name/LICENSE $payload/licenses/$name; done
 cp -r /build/openvino/*.dist-info/licenses $payload/licenses/openvino
 for name in openvino-genai openvino-tokenizers; do
     mkdir $payload/licenses/$name
